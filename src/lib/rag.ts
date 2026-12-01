@@ -28,34 +28,45 @@ const EMBEDDING_MODEL = 'gemini-embedding-001';
 
 // Kratice koje se često koriste u rješenjima i presudama
 const KRATICE_ZAKONA: Record<string, RegExp> = {
-  'Zakon o općem upravnom postupku': /\bZUP\w*\b/i,
-  'Zakon o upravnim sporovima': /\bZUS\w*\b/i,
-  'Zakon o vodama': /\bZOV\w*\b/i,
-  'Zakon o financiranju vodnoga gospodarstva': /\bZFVG\w*\b/i,
-  'Zakon o vodnim uslugama': /\bZVU\w*\b/i,
-  'Opći porezni zakon': /\bOPZ\w*\b/i,
-  'Zakon o gradnji': /\bZG\w*\b/i,
-  'Zakon o komunalnom gospodarstvu': /\bZKG\w*\b/i,
-  'Zakon o postupanju s nezakonito izgrađenim zgradama': /\bZPNIZ\w*\b/i,
-  'Zakon o vlasništvu i drugim stvarnim pravima': /\bZV\b|\bZVDSP\w*\b/i,
-  'Zakon o zemljišnim knjigama': /\bZZK\w*\b/i,
-  'Zakon o obveznim odnosima': /\bZOO\w*\b/i,
-  'Ovršni zakon': /\bOZ\b/i,
-  'Zakon o nasljeđivanju': /\bZN\b/i,
-  'Uredba o visini naknade za uređenje voda': /\bU-?NUV\w*\b/i,
-  'Pravilnik o obračunu i naplati naknade za uređenje voda': /\bP-?NUV\w*\b/i,
-  'Uredba o visini vodnoga doprinosa': /\bU-?VD\w*\b/i,
-  'Pravilnik o obračunu i naplati vodnoga doprinosa': /\bP-?VD\w*\b/i,
-  'Uredba o visini naknade za zaštitu voda': /\bU-?NZZV\w*\b/i,
-  'Uredba o uredskom poslovanju': /\bUUP\w*\b/i,
-  'Uredba o Tarifi upravnih pristojbi': /\bUTUP\w*\b/i,
+  'Zakon o općem upravnom postupku': /\bZUP(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o upravnim sporovima': /\bZUS(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o sustavu državne uprave': /\bZSDU(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o pravu na pristup informacijama': /\bZPPI(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o vodama': /\bZOV(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o financiranju vodnoga gospodarstva': /\bZFVG(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o vodnim uslugama': /\bZVU(?:-(?:a|u|om|em))?\b/i,
+  'Opći porezni zakon': /\bOPZ(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o upravnim pristojbama': /\bZUPP(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o gradnji': /\bZG(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o prostornom uređenju': /\bZPU(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o komunalnom gospodarstvu': /\bZKG(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o postupanju s nezakonito izgrađenim zgradama': /\bZPNIZ(?:-(?:a|u|om|em))?\b/i,
+  'Pravilnik o načinu obračuna površine i obujma u projektima zgrada':
+    /\bP-?POVR[ŠS]IN[A-ZČĆŽŠĐ]*\b|obra[čc]un[a-zčćžšđ]*\s+povr[šs]in[a-zčćžšđ]*\s+i\s+obujm[a-zčćžšđ]*/i,
+  'Zakon o vlasništvu i drugim stvarnim pravima':
+    /\bZV(?:-(?:a|u|om|em))?\b|\bZVDSP(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o zemljišnim knjigama': /\bZZK(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o obveznim odnosima': /\bZOO(?:-(?:a|u|om|em))?\b/i,
+  'Ovršni zakon': /\bOZ(?:-(?:a|u|om|em))?\b/i,
+  'Zakon o nasljeđivanju': /\bZN(?:-(?:a|u|om|em))?\b/i,
+  'Uredba o visini naknade za uređenje voda': /\bU-?NUV(?:-(?:a|u|om|em))?\b/i,
+  'Pravilnik o obračunu i naplati naknade za uređenje voda': /\bP-?NUV(?:-(?:a|u|om|em))?\b/i,
+  'Uredba o visini vodnoga doprinosa': /\bU-?VD(?:-(?:a|u|om|em))?\b/i,
+  'Pravilnik o obračunu i naplati vodnoga doprinosa': /\bP-?VD(?:-(?:a|u|om|em))?\b/i,
+  'Uredba o visini naknade za zaštitu voda': /\bU-?NZZV(?:-(?:a|u|om|em))?\b/i,
+  'Pravilnik o obračunu i naplati naknade za zaštitu voda': /\bP-?NZZV(?:-(?:a|u|om|em))?\b/i,
+  'Uredba o visini naknade za korištenje voda': /\bU-?NKV(?:-(?:a|u|om|em))?\b/i,
+  'Pravilnik o obračunu i naplati naknade za korištenje voda': /\bP-?NKV(?:-(?:a|u|om|em))?\b/i,
+  'Uredba o uredskom poslovanju': /\bUUP(?:-(?:a|u|om|em))?\b/i,
+  'Uredba o Tarifi upravnih pristojbi': /\bUTUP(?:-(?:a|u|om|em))?\b/i,
   'Jedinstvena metodološko-nomotehnička pravila za izradu akata koje donosi Hrvatski sabor':
-    /\bJMNP\w*\b|nomotehni[čc]k\w+\s+pravil\w*/i,
+    /\bJMNP(?:-(?:a|u|om|em))?\b|nomotehni[čc]k[a-zčćžšđ]+\s+pravil[a-zčćžšđ]*/i,
   'Zakon o instrumentima politike boljih propisa':
-    /\bZIPBP\w*\b|politik\w+\s+boljih\s+propisa|procjen\w+\s+u[čc]inaka\s+propisa/i,
+    /\bZIPBP(?:-(?:a|u|om|em))?\b|politik[a-zčćžšđ]+\s+boljih\s+propisa|procjen[a-zčćžšđ]+\s+u[čc]inaka\s+propisa/i,
   'Uredba o metodologiji i postupku provedbe instrumenata politike boljih propisa':
-    /\bU-?MPBP\w*\b|metodologij\w+\s+i\s+postupk\w+\s+provedbe\s+instrumenata/i,
-  'Zakon o zračnom prometu': /\bZZP\w*\b|zra[čc]n\w+\s+promet\w*|aerodrom\w*|zra[čc]n\w+\s+luk\w*/i,
+    /\bU-?MPBP(?:-(?:a|u|om|em))?\b|metodologij[a-zčćžšđ]+\s+i\s+postupk[a-zčćžšđ]+\s+provedbe\s+instrumenata/i,
+  'Zakon o zračnom prometu':
+    /\bZZP(?:-(?:a|u|om|em))?\b|zra[čc]n[a-zčćžšđ]+\s+promet[a-zčćžšđ]*|aerodrom[a-zčćžšđ]*|zra[čc]n[a-zčćžšđ]+\s+luk[a-zčćžšđ]*/i,
 };
 
 export type ZakonClanak = RagZakonSource;
@@ -88,49 +99,53 @@ const LEGAL_CONCEPT_PATTERNS: Array<{
   { regex: /\botvoren\w+\s+prostor\w*|\botvoren\w+\s+građevin\w*/i, label: 'otvoreni prostor', stem: 'otvoreni prostor', weight: 2.7 },
   { regex: /\bo[čc]evidnik\w*/i, label: 'očevidnik komunalne naknade', stem: 'očevidnik', weight: 2.5 },
   { regex: /\bkomunaln\w+\s+naknad\w*/i, label: 'komunalna naknada', stem: 'komunaln', weight: 2.1 },
-  { regex: /\bnedono[šs]enj\w+\s+rje[šs]enj\w*/i, label: 'nedonošenje rješenja u roku', stem: 'nedonošenj', weight: 3.5 },
-  { regex: /\b[šs]utnj\w+\s+uprav\w*|\b[šs]utnj\w+\s+administracij\w*/i, label: 'šutnja uprave', stem: 'šutnj', weight: 3.5 },
-  { regex: /\bzastar\w+/i, label: 'zastara', stem: 'zastar', weight: 3.3 },
-  { regex: /\bodbac\w+|\bodba[čc]en\w+/i, label: 'odbacivanje podneska / žalbe (čl. 114. ZUP)', stem: 'odbac', weight: 3.1 },
-  { regex: /\bupravn\w+\s+stvar\w*/i, label: 'pojam upravne stvari (čl. 2. ZUP)', stem: 'upravna stvar', weight: 3.1 },
-  { regex: /\bnepravodobn\w+/i, label: 'nepravodobna žalba', stem: 'nepravodob', weight: 3.2 },
-  { regex: /\bnedopu[šs]ten\w+/i, label: 'nedopuštena žalba', stem: 'nedopušten', weight: 3.1 },
-  { regex: /\bdostavnic\w*|\buredn\w+\s+dostav\w*/i, label: 'urednost dostave / dostavnica', stem: 'dostavnic', weight: 2.6 },
-  { regex: /\bpunomo[ćc]\w*|\bneovla[šs]ten\w+\s+osob\w*/i, label: 'punomoć / ovlaštena osoba', stem: 'punomoć', weight: 2.8 },
-  { regex: /\bispitn\w+\s+postup\w*/i, label: 'ispitni postupak (čl. 51. ZUP)', stem: 'ispitni postupak', weight: 2.4 },
-  { regex: /\bo[čc]evid\b|\bo[čc]evida\b|\bo[čc]evidom\b/i, label: 'očevid na licu mjesta', stem: 'očevid', weight: 2.5 },
-  { regex: /\bvje[šs]ta[čc]\w*/i, label: 'vještačenje', stem: 'vještač', weight: 2.8 },
-  { regex: /\bkupoprodaj\w*|\bpromjen\w+\s+vlasni\w*/i, label: 'kupoprodaja / promjena vlasnika', stem: 'kupoprodaj', weight: 2.9 },
-  { regex: /\bugovor\w*\s+o\s+zakup\w*|\bzakupnik\w*|\bnajmoprim\w*/i, label: 'ugovor o zakupu / najmu', stem: 'zakup', weight: 2.8 },
-  { regex: /\bste[čc]aj\w*/i, label: 'stečajni postupak', stem: 'stečaj', weight: 3.1 },
-  { regex: /\blikvidacij\w*/i, label: 'likvidacija', stem: 'likvidacij', weight: 3.0 },
-  { regex: /\bnasljed\w*|\bostavin\w*|\bpravn\w+\s+sljedni\w*/i, label: 'nasljeđivanje / pravni slijednik', stem: 'nasljed', weight: 3.1 },
-  { regex: /\bdr[žz]avn\w+\s+nekretnin\w*|\bprostornoga\s+uređenja,\s+graditeljstva\s+i\s+državne\s+imovine/i, label: 'državne nekretnine', stem: 'državne nekretnine', weight: 3.2 },
-  { regex: /\bpoljoprivredn\w+\s+zemlji[šs]t\w*/i, label: 'poljoprivredno zemljište', stem: 'poljoprivredn', weight: 3.0 },
-  { regex: /\bru[šs]evin\w*|\bneupotrebljiv\w*|\bneuseljiv\w*/i, label: 'ruševina / neuseljivost objekta', stem: 'neupotrebljiv', weight: 3.1 },
-  { regex: /\bpotres\w*/i, label: 'oštećenje u potresu', stem: 'potres', weight: 3.2 },
-  { regex: /\bozakonjen\w*|\bizvedenom\s+stanju/i, label: 'ozakonjenje / izvedeno stanje', stem: 'ozakonjen', weight: 2.9 },
-  { regex: /\bpravomo[ćc]nost\w*\s+građevinsk\w+/i, label: 'pravomoćnost građevinske dozvole', stem: 'pravomoćnost', weight: 3.1 },
-  { regex: /\bizmjen\w+\s+i\s+dopun\w+\s+građevinsk\w*/i, label: 'izmjena građevinske dozvole', stem: 'izmjene i dopune', weight: 2.9 },
-  { regex: /\biskaz\w*\s+mjera|\bobujam\b|\bobujma\b/i, label: 'iskaz mjera / obujam građevine', stem: 'iskaz mjera', weight: 2.9 },
-  { regex: /\bprojektant\w*|\bglavn\w+\s+projekt\w*/i, label: 'glavni projekt / projektant', stem: 'projektant', weight: 2.6 },
-  { regex: /\bobustav\w+\s+postupk\w*|\bobustav\w+\s+gradnj\w*|\bodustan\w+\s+od\s+gradnj\w*/i, label: 'obustava postupka / odustanak', stem: 'obustav', weight: 2.8 },
-  { regex: /\bkorekcijsk\w+\s+koeficijent\w*/i, label: 'korekcijski koeficijent', stem: 'korekcijsk', weight: 2.7 },
-  { regex: /\btarifn\w+\s+razred\w*/i, label: 'tarifni razred', stem: 'tarifni razred', weight: 2.4 },
-  { regex: /\beta[žz]\w+/i, label: 'etažno vlasništvo', stem: 'etaž', weight: 2.7 },
-  { regex: /\bzemlji[šs]n\w*\s*knji[žz]\w*|\bzk\.?\s*ul/i, label: 'zemljišne knjige', stem: 'zemljišn', weight: 2.2 },
-  { regex: /\bjavn\w+\s+isprav\w*|\bteret\s+dokaza/i, label: 'javna isprava / teret dokaza', stem: 'javne isprave', weight: 2.8 },
-  { regex: /\boborinsk\w+\s+vod\w*/i, label: 'oborinske vode', stem: 'oborinsk', weight: 3.0 },
-  { regex: /\bjavn\w+\s+vodn\w+\s+dobr\w*/i, label: 'javno vodno dobro', stem: 'vodnog dobra', weight: 3.1 },
-  { regex: /\bkoncesij\w*/i, label: 'naknada za koncesiju', stem: 'koncesij', weight: 3.2 },
-  { regex: /\bza[šs]tit\w+\s+voda/i, label: 'naknada za zaštitu voda', stem: 'zaštitu voda', weight: 2.9 },
-  { regex: /\bkori[šs]tenj\w+\s+voda/i, label: 'naknada za korištenje voda', stem: 'korištenje voda', weight: 2.9 },
-  { regex: /\bobnov\w+\s+postupk\w*/i, label: 'obnova postupka', stem: 'obnov', weight: 3.2 },
-  { regex: /\bni[šs]tav\w+\s+rje[šs]enj\w*|\bogla[šs]\w+\s+rje[šs]enj\w+\s+ni[šs]tav/i, label: 'oglašavanje rješenja ništavim', stem: 'ništav', weight: 3.3 },
-  { regex: /\bčl(?:anak|anka|\.)\s*129\b|\bukidanj\w+\s+zakonit\w*/i, label: 'poništavanje i ukidanje (čl. 129. ZUP)', stem: '129.', weight: 3.2 },
-  { regex: /\btro[šs]kov\w+\s+postupk\w*|\btro[šs]kov\w+\s+upravnog\s+spora/i, label: 'troškovi postupka', stem: 'troškov', weight: 2.9 },
-  { regex: /\bodgovor\w*\s+na\s+tu[žz]b\w*/i, label: 'odgovor na tužbu', stem: 'odgovor na tužbu', weight: 3.2 },
-  { regex: /\baerodrom\w*|\bzra[čc]n\w+\s+luk\w*|\buzletno[- ]sletn\w+/i, label: 'aerodrom / zračna luka (ZZP)', stem: 'aerodrom', weight: 3.1 },
+  { regex: /(?<![a-zčćžšđ])nedono[šs]enj[a-zčćžšđ]*\s+rje[šs]enj[a-zčćžšđ]*/i, label: 'nedonošenje rješenja u roku', stem: 'nedonošenj', weight: 3.5 },
+  { regex: /(?<![a-zčćžšđ])[šs]utnj[a-zčćžšđ]+\s+(?:uprav[a-zčćžšđ]*|administracij[a-zčćžšđ]*)/i, label: 'šutnja uprave', stem: 'šutnj', weight: 3.6 },
+  { regex: /(?<![a-zčćžšđ])zastar[a-zčćžšđ]+/i, label: 'zastara', stem: 'zastar', weight: 3.3 },
+  { regex: /(?<![a-zčćžšđ])odbac[a-zčćžšđ]+|(?<![a-zčćžšđ])odba[čc]en[a-zčćžšđ]*/i, label: 'odbacivanje podneska / žalbe (čl. 114. ZUP)', stem: 'odbac', weight: 3.1 },
+  { regex: /(?<![a-zčćžšđ])upravn[a-zčćžšđ]*\s+stvar[a-zčćžšđ]*/i, label: 'pojam upravne stvari (čl. 2. ZUP)', stem: 'upravna stvar', weight: 3.1 },
+  { regex: /(?<![a-zčćžšđ])nepravodobn[a-zčćžšđ]+/i, label: 'nepravodobna žalba', stem: 'nepravodob', weight: 3.2 },
+  { regex: /(?<![a-zčćžšđ])nedopu[šs]ten[a-zčćžšđ]+/i, label: 'nedopuštena žalba', stem: 'nedopušten', weight: 3.1 },
+  { regex: /(?<![a-zčćžšđ])dostavnic[a-zčćžšđ]*|(?<![a-zčćžšđ])uredn[a-zčćžšđ]*\s+dostav[a-zčćžšđ]*/i, label: 'urednost dostave / dostavnica', stem: 'dostavnic', weight: 2.6 },
+  { regex: /(?<![a-zčćžšđ])punomo[ćc][a-zčćžšđ]*|(?<![a-zčćžšđ])neovla[šs]ten[a-zčćžšđ]*\s+osob[a-zčćžšđ]*/i, label: 'punomoć / ovlaštena osoba', stem: 'punomoć', weight: 2.8 },
+  { regex: /(?<![a-zčćžšđ])ispitn[a-zčćžšđ]*\s+postup[a-zčćžšđ]*/i, label: 'ispitni postupak (čl. 51. ZUP)', stem: 'ispitni postupak', weight: 2.4 },
+  { regex: /(?<![a-zčćžšđ])o[čc]evid(?:a|om|u|e)?(?![a-zčćžšđ])/i, label: 'očevid na licu mjesta', stem: 'očevid', weight: 2.5 },
+  { regex: /(?<![a-zčćžšđ])vje[šs]ta[čc][a-zčćžšđ]*/i, label: 'vještačenje', stem: 'vještač', weight: 2.8 },
+  { regex: /(?<![a-zčćžšđ])kupoprodaj[a-zčćžšđ]*|(?<![a-zčćžšđ])promjen[a-zčćžšđ]*\s+vlasni[a-zčćžšđ]*/i, label: 'kupoprodaja / promjena vlasnika', stem: 'kupoprodaj', weight: 2.9 },
+  { regex: /(?<![a-zčćžšđ])fiducij[a-zčćžšđ]*/i, label: 'fiducijarni prijenos vlasništva', stem: 'fiducij', weight: 3.5 },
+  { regex: /(?<![a-zčćžšđ])povrat[a-zčćžšđ]*\s+u\s+prija[šs]nj[a-zčćžšđ]+\s+stanj[a-zčćžšđ]*/i, label: 'povrat u prijašnje stanje', stem: 'prijašnje stanje', weight: 3.4 },
+  { regex: /(?<![a-zčćžšđ])prekid[a-zčćžšđ]*\s+postupk[a-zčćžšđ]*/i, label: 'prekid postupka', stem: 'prekid postupk', weight: 3.1 },
+  { regex: /(?<![a-zčćžšđ])ugovor[a-zčćžšđ]*\s+o\s+zakup[a-zčćžšđ]*|(?<![a-zčćžšđ])zakupnik[a-zčćžšđ]*|(?<![a-zčćžšđ])najmoprim[a-zčćžšđ]*/i, label: 'ugovor o zakupu / najmu', stem: 'zakup', weight: 2.8 },
+  { regex: /(?<![a-zčćžšđ])ste[čc]aj[a-zčćžšđ]*/i, label: 'stečajni postupak', stem: 'stečaj', weight: 3.1 },
+  { regex: /(?<![a-zčćžšđ])likvidacij[a-zčćžšđ]*/i, label: 'likvidacija', stem: 'likvidacij', weight: 3.0 },
+  { regex: /(?<![a-zčćžšđ])nasljed[a-zčćžšđ]*|(?<![a-zčćžšđ])ostavin[a-zčćžšđ]*|(?<![a-zčćžšđ])pravn[a-zčćžšđ]*\s+sljedni[a-zčćžšđ]*/i, label: 'nasljeđivanje / pravni slijednik', stem: 'nasljed', weight: 3.1 },
+  { regex: /(?<![a-zčćžšđ])dr[žz]avn[a-zčćžšđ]*\s+nekretnin[a-zčćžšđ]*|prostornoga\s+uređenja,\s+graditeljstva\s+i\s+državne\s+imovine/i, label: 'državne nekretnine', stem: 'državne nekretnine', weight: 3.2 },
+  { regex: /(?<![a-zčćžšđ])poljoprivredn[a-zčćžšđ]*\s+zemlji[šs]t[a-zčćžšđ]*/i, label: 'poljoprivredno zemljište', stem: 'poljoprivredn', weight: 3.0 },
+  { regex: /(?<![a-zčćžšđ])ru[šs]ev(?:in|n)[a-zčćžšđ]*/i, label: 'ruševina / ruševno stanje', stem: 'rušev', weight: 3.2 },
+  { regex: /(?<![a-zčćžšđ])neupotrebljiv[a-zčćžšđ]*|(?<![a-zčćžšđ])neuseljiv[a-zčćžšđ]*/i, label: 'neupotrebljivost / neuseljivost objekta', stem: 'neupotrebljiv', weight: 3.1 },
+  { regex: /(?<![a-zčćžšđ])potres[a-zčćžšđ]*/i, label: 'oštećenje u potresu', stem: 'potres', weight: 3.2 },
+  { regex: /(?<![a-zčćžšđ])ozakonjen[a-zčćžšđ]*|izvedenom\s+stanju/i, label: 'ozakonjenje / izvedeno stanje', stem: 'ozakonjen', weight: 2.9 },
+  { regex: /(?<![a-zčćžšđ])pravomo[ćc]nost[a-zčćžšđ]*\s+građevinsk[a-zčćžšđ]+/i, label: 'pravomoćnost građevinske dozvole', stem: 'pravomoćnost', weight: 3.1 },
+  { regex: /(?<![a-zčćžšđ])izmjen[a-zčćžšđ]*\s+i\s+dopun[a-zčćžšđ]*\s+građevinsk[a-zčćžšđ]*/i, label: 'izmjena građevinske dozvole', stem: 'izmjene i dopune', weight: 2.9 },
+  { regex: /(?<![a-zčćžšđ])iskaz[a-zčćžšđ]*\s+mjera|(?<![a-zčćžšđ])obujam(?![a-zčćžšđ])|(?<![a-zčćžšđ])obujma(?![a-zčćžšđ])/i, label: 'iskaz mjera / obujam građevine', stem: 'obujm', weight: 2.9 },
+  { regex: /(?<![a-zčćžšđ])projektant[a-zčćžšđ]*|(?<![a-zčćžšđ])glavn[a-zčćžšđ]*\s+projekt[a-zčćžšđ]*/i, label: 'glavni projekt / projektant', stem: 'projektant', weight: 2.6 },
+  { regex: /(?<![a-zčćžšđ])obustav[a-zčćžšđ]*\s+(?:postupk|gradnj)[a-zčćžšđ]*|(?<![a-zčćžšđ])odustan[a-zčćžšđ]*\s+od\s+gradnj[a-zčćžšđ]*/i, label: 'obustava postupka / odustanak', stem: 'obustav', weight: 2.8 },
+  { regex: /(?<![a-zčćžšđ])korekcijsk[a-zčćžšđ]*\s+koeficijent[a-zčćžšđ]*/i, label: 'korekcijski koeficijent', stem: 'korekcijsk', weight: 2.7 },
+  { regex: /(?<![a-zčćžšđ])tarifn[a-zčćžšđ]*\s+razred[a-zčćžšđ]*/i, label: 'tarifni razred', stem: 'tarifni razred', weight: 2.4 },
+  { regex: /(?<![a-zčćžšđ])eta[žz][a-zčćžšđ]+/i, label: 'etažno vlasništvo', stem: 'etaž', weight: 2.7 },
+  { regex: /(?<![a-zčćžšđ])zemlji[šs]n[a-zčćžšđ]*\s*knji[žz][a-zčćžšđ]*|(?<![a-zčćžšđ])zk\.?\s*ul/i, label: 'zemljišne knjige', stem: 'zemljišn', weight: 2.2 },
+  { regex: /(?<![a-zčćžšđ])javn[a-zčćžšđ]*\s+isprav[a-zčćžšđ]*|(?<![a-zčćžšđ])teret\s+dokaza/i, label: 'javna isprava / teret dokaza', stem: 'javne isprave', weight: 2.8 },
+  { regex: /(?<![a-zčćžšđ])oborinsk[a-zčćžšđ]*\s+vod[a-zčćžšđ]*/i, label: 'oborinske vode', stem: 'oborinsk', weight: 3.0 },
+  { regex: /(?<![a-zčćžšđ])javn[a-zčćžšđ]*\s+vodn[a-zčćžšđ]*\s+dobr[a-zčćžšđ]*/i, label: 'javno vodno dobro', stem: 'vodnog dobra', weight: 3.1 },
+  { regex: /(?<![a-zčćžšđ])koncesij[a-zčćžšđ]*/i, label: 'naknada za koncesiju', stem: 'koncesij', weight: 3.2 },
+  { regex: /(?<![a-zčćžšđ])za[šs]tit[a-zčćžšđ]*\s+voda/i, label: 'naknada za zaštitu voda', stem: 'zaštitu voda', weight: 2.9 },
+  { regex: /(?<![a-zčćžšđ])kori[šs]tenj[a-zčćžšđ]*\s+voda/i, label: 'naknada za korištenje voda', stem: 'korištenje voda', weight: 2.9 },
+  { regex: /(?<![a-zčćžšđ])obnov[a-zčćžšđ]*\s+postupk[a-zčćžšđ]*/i, label: 'obnova postupka', stem: 'obnov', weight: 3.2 },
+  { regex: /(?<![a-zčćžšđ])ni[šs]tav[a-zčćžšđ]*\s+rje[šs]enj[a-zčćžšđ]*|(?<![a-zčćžšđ])ogla[šs][a-zčćžšđ]*\s+rje[šs]enj[a-zčćžšđ]*\s+ni[šs]tav/i, label: 'oglašavanje rješenja ništavim', stem: 'ništav', weight: 3.3 },
+  { regex: /(?<![a-zčćžšđ])čl(?:anak|anka|\.)\s*129\b|(?<![a-zčćžšđ])ukidanj[a-zčćžšđ]*\s+zakonit[a-zčćžšđ]*/i, label: 'poništavanje i ukidanje (čl. 129. ZUP)', stem: 'članka 129', weight: 3.2 },
+  { regex: /(?<![a-zčćžšđ])tro[šs]kov[a-zčćžšđ]*(?:\s+(?:postupk[a-zčćžšđ]*|upravnog\s+spora|spora))?/i, label: 'troškovi postupka / spora', stem: 'troškov', weight: 3.1 },
+  { regex: /(?<![a-zčćžšđ])odgovor[a-zčćžšđ]*\s+na\s+tu[žz]b[a-zčćžšđ]*/i, label: 'odgovor na tužbu', stem: 'odgovor na tužbu', weight: 3.2 },
+  { regex: /(?<![a-zčćžšđ])aerodrom[a-zčćžšđ]*|(?<![a-zčćžšđ])zra[čc]n[a-zčćžšđ]*\s+luk[a-zčćžšđ]*|(?<![a-zčćžšđ])uzletno[- ]sletn[a-zčćžšđ]+/i, label: 'aerodrom / zračna luka (ZZP)', stem: 'aerodrom', weight: 3.1 },
 ];
 
 /**
@@ -171,6 +186,26 @@ const LEGAL_STOPWORDS = new Set([
   'presudom', 'propisanom', 'propisani', 'propisana', 'roku', 'roka', 'aktom', 'akta', 'aktu',
   'odvjetnik', 'odvjetnika', 'odvjetniku', 'odvjetnica', 'odvjetnice', 'punomoćnik', 'punomoćnika',
   'tužitelj', 'tužitelja', 'tužitelju', 'tuženik', 'tuženika', 'tuženiku', 'radi', 'koji', 'koja',
+  // Općeniti glagoli i upitne riječi koje ne smiju zagađivati pretragu baze prakse
+  'žali', 'žale', 'žalio', 'žalila', 'traži', 'traže', 'tražio', 'tražila', 'tražiti', 'traženo',
+  'osporava', 'osporavaju', 'osporio', 'osporila', 'osporavati', 'tvrdi', 'tvrde', 'tvrdio', 'tvrdila', 'tvrdeći',
+  'obavlja', 'obavljaju', 'obavljanje', 'obavljati', 'pokrenuo', 'pokrenula', 'pokrenut', 'pokrenuti', 'pokretanje',
+  'uprava', 'uprave', 'upravi', 'upravu', 'upravom', 'oblik', 'oblika', 'obliku', 'oblikom',
+  'izdan', 'izdana', 'izdano', 'izdane', 'izdani', 'izdavanje', 'izdati',
+  'pripremi', 'pripremiti', 'obrazloži', 'obrazložiti', 'napiši', 'napisati', 'sastavi', 'sastaviti',
+  'analiziraj', 'provjeri', 'provjeriti', 'objasni', 'objasniti', 'odgovori', 'uputi', 'usporedi',
+  'prigovor', 'prigovora', 'prigovoru', 'prigovorom', 'zahtjev', 'zahtjeva', 'zahtjevu', 'zahtjevom',
+  'utvrđivanje', 'utvrđivanja', 'utvrditi', 'utvrđuje', 'naplata', 'naplate', 'naplatu', 'naplati', 'naplatiti',
+  'odluka', 'odluke', 'odluku', 'odlukom', 'tužba', 'tužbe', 'tužbi', 'tužbu', 'tužbom', 'tužbeni', 'tužbenog',
+  'razlog', 'razloga', 'razloge', 'razlozima', 'osnova', 'osnove', 'osnovi', 'osnovu', 'temelj', 'temelja',
+  'donijelo', 'donijela', 'donio', 'doneseno', 'donesena', 'donesen', 'donošenje', 'donošenja',
+  'podnio', 'podnijela', 'podnesena', 'podnesen', 'podnesak', 'podneska', 'postupio', 'postupilo', 'postupanje',
+  'navedeno', 'navedene', 'navedeni', 'navedena', 'navedenih', 'navedenim', 'navedenog',
+  'primjeni', 'primjene', 'primjenu', 'koristi', 'koriste', 'korištenje', 'korištenja', 'tarifi', 'tarife', 'tarifa',
+  'stanje', 'stanja', 'stanju', 'ulaze', 'ulazi', 'spisu', 'predmetni', 'predmetnog', 'predmetne', 'predmetna',
+  'svaki', 'svaka', 'svako', 'svih', 'svim', 'svima', 'ovdje', 'odnosu', 'smislu', 'smisla', 'pogledu',
+  'vlasništvo', 'vlasništva', 'vlasništvu', 'vlasnik', 'vlasnika', 'vlasniku', 'upisan', 'upisana', 'upisano',
+  'korist', 'koristi', 'rješavanje', 'rješavanja', 'rješavanju', 'postupanja', 'rješava',
 ]);
 
 /**
@@ -285,7 +320,11 @@ export function extractCaseKeywords(params: {
     }
 
     const sorted = [...freq.entries()]
-      .sort((a, b) => b[1].count - a[1].count)
+      .sort((a, b) => {
+        if (b[1].count !== a[1].count) return b[1].count - a[1].count;
+        // Kod iste učestalosti prednost daj dužim, specifičnijim pravnim pojmovima (npr. "fiducijarni" > "stanu")
+        return b[0].length - a[0].length;
+      })
       .slice(0, maxTake);
 
     for (const [stem, info] of sorted) {
@@ -295,8 +334,8 @@ export function extractCaseKeywords(params: {
     }
   };
 
-  if (napomena.trim()) tokenizeDistinctive(napomena, 3.4, 5);
-  if (queryText.trim()) tokenizeDistinctive(queryText, 2.9, 5);
+  if (napomena.trim()) tokenizeDistinctive(napomena, 3.4, 6);
+  if (queryText.trim()) tokenizeDistinctive(queryText, 2.9, 7);
   if (zalbaText.trim()) tokenizeDistinctive(zalbaText.slice(0, 6000), 1.7, 5);
   else if (spisText.trim()) tokenizeDistinctive(spisText.slice(0, 5000), 1.5, 4);
 
@@ -439,9 +478,15 @@ export function buildCaseRetrievalQuery(
   return `${prefix}\n\n${snippets.join('\n\n')}`.slice(0, 5000);
 }
 
+export function isSudskaPraksaTitle(nazivDatoteke: string): boolean {
+  const bracket = nazivDatoteke.match(/^\[([^\]]+)\]/)?.[1] || '';
+  if (/mi[šs]ljenja i naputci|neupravno/i.test(bracket)) return false;
+  return /praksa upravnih sudova|upravnih sudova|upravni spor/i.test(bracket || nazivDatoteke);
+}
+
 export function matchesPraksaScope(nazivDatoteke: string, scope: PraksaFilterScope): boolean {
   if (!scope || scope === 'sve') return true;
-  const isSudska = /upravnih sudova|upravni spor|presud/i.test(nazivDatoteke);
+  const isSudska = isSudskaPraksaTitle(nazivDatoteke);
 
   switch (scope) {
     case 'nuv':
@@ -488,15 +533,38 @@ function zakonTail(naziv: string): string {
   return naziv.replace(/^(?:zakon|uredba|pravilnik)\s+o\s+/i, '').toLowerCase();
 }
 
+/**
+ * Pronalazi najbliži spomenuti propis u zadanom tekstu (po najranijoj poziciji u prozoru,
+ * umjesto proizvoljnog redoslijeda u listi propisa).
+ */
 function detectZakon(text: string, nazivi: string[]): string | null {
   const lower = text.toLowerCase();
+  let bestNaziv: string | null = null;
+  let bestIndex = Infinity;
+  let bestLen = 0;
+
   for (const naziv of nazivi) {
     const tail = zakonTail(naziv);
-    if (tail && lower.includes(tail)) return naziv;
+    if (tail && tail.length >= 5) {
+      const idx = lower.indexOf(tail);
+      if (idx !== -1 && (idx < bestIndex || (idx === bestIndex && tail.length > bestLen))) {
+        bestIndex = idx;
+        bestNaziv = naziv;
+        bestLen = tail.length;
+      }
+    }
     const kratica = KRATICE_ZAKONA[naziv];
-    if (kratica && kratica.test(text)) return naziv;
+    if (kratica) {
+      const m = kratica.exec(text);
+      if (m && (m.index < bestIndex || (m.index === bestIndex && m[0].length > bestLen))) {
+        bestIndex = m.index;
+        bestNaziv = naziv;
+        bestLen = m[0].length;
+      }
+    }
   }
-  return null;
+
+  return bestNaziv;
 }
 
 export function extractArticleRefs(
@@ -506,25 +574,33 @@ export function extractArticleRefs(
 ): { zakon: string; broj: string }[] {
   const refs: { zakon: string; broj: string }[] = [];
   const re =
-    /(?<![a-zA-ZčćžšđČĆŽŠĐ])(?:članak|članka|članku|člankom|članaka|člancima|članci|čl\.)\s*((?:\d+[a-z]?\.?(?:\s*(?:stavak|stavka|st\.|točka|točke|toč\.|t\.)\s*\d+\.?)*\s*(?:,|i|te|ili)?\s*)+)/gi;
+    /(?<![a-zA-ZčćžšđČĆŽŠĐ])(?:članak|članka|članku|člankom|članaka|člancima|članci|čl\.)\s*((?:\d+(?:\.[a-z]|[a-z])?(?![a-zčćžšđ])\.?(?:\s*(?:stavak|stavka|stavku|st\.|točka|točke|točki|toč\.|t\.)\s*\d+\.?)*\s*(?:,|i|te|ili)?\s*)+)/gi;
 
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
-    const numsPart = m[1].replace(/(?:stavak|stavka|st\.|točka|točke|toč\.|t\.)\s*\d+\.?/gi, ' ');
-    const brojevi = numsPart.match(/\d+[a-z]?/g) || [];
+    const numsPart = m[1].replace(
+      /(?:stavak|stavka|stavku|st\.|točka|točke|točki|toč\.|t\.)\s*\d+\.?/gi,
+      ' '
+    );
+    const brojevi = numsPart.match(/\d+(?:\.[a-z]|[a-z])?(?![a-zčćžšđ])/gi) || [];
 
-    const window = text.slice(m.index, m.index + m[0].length + 160);
-    const zakon = detectZakon(window, nazivi) || defaultZakon;
+    const afterStart = m.index + m[0].length;
+    const afterWindow = text.slice(m.index, afterStart + 110);
+    const beforeWindow = text.slice(Math.max(0, m.index - 75), m.index);
+    const zakon =
+      detectZakon(afterWindow, nazivi) ||
+      detectZakon(beforeWindow, nazivi) ||
+      defaultZakon;
     if (!zakon) continue;
 
     for (const broj of brojevi) {
-      refs.push({ zakon, broj });
+      refs.push({ zakon, broj: broj.toLowerCase() });
     }
   }
 
   const seen = new Set<string>();
   return refs.filter((r) => {
-    const key = `${r.zakon}|${r.broj}`;
+    const key = `${r.zakon}|${r.broj.replace('.', '')}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -534,23 +610,35 @@ export function extractArticleRefs(
 async function fetchArticles(
   refs: { zakon: string; broj: string }[],
   izvor: ZakonIzvorTip,
-  limit = 12
+  limit = 16
 ): Promise<ZakonClanak[]> {
   if (refs.length === 0) return [];
-  const byZakon = new Map<string, string[]>();
+  const byZakon = new Map<string, Set<string>>();
   for (const r of refs.slice(0, limit)) {
-    const list = byZakon.get(r.zakon) || [];
-    list.push(`Članak ${r.broj}.`, `Članak ${r.broj}`);
-    byZakon.set(r.zakon, list);
+    const set = byZakon.get(r.zakon) || new Set<string>();
+    const subMatch = r.broj.match(/^(\d+)\.?([a-z])$/i);
+    if (subMatch) {
+      const [, num, letter] = subMatch;
+      const l = letter.toLowerCase();
+      // Pokrij sve varijante zapisa u bazi: "Članak 14.a", "Članak 14.a.", "Članak 14a.", "Članak 14a"
+      set.add(`Članak ${num}.${l}`);
+      set.add(`Članak ${num}.${l}.`);
+      set.add(`Članak ${num}${l}.`);
+      set.add(`Članak ${num}${l}`);
+    } else {
+      set.add(`Članak ${r.broj}.`);
+      set.add(`Članak ${r.broj}`);
+    }
+    byZakon.set(r.zakon, set);
   }
 
   const results = await Promise.all(
-    [...byZakon.entries()].map(([zakon, clanci]) =>
+    [...byZakon.entries()].map(([zakon, clanciSet]) =>
       supabase
         .from('zakoni')
         .select('id, naziv_zakona, clanak_broj, tekst')
         .eq('naziv_zakona', zakon)
-        .in('clanak_broj', clanci)
+        .in('clanak_broj', Array.from(clanciSet))
     )
   );
 
@@ -565,10 +653,45 @@ async function fetchArticles(
   return out;
 }
 
+function normalizePraksaSeriesKey(nazivDatoteke: string): string {
+  return nazivDatoteke
+    .replace(/\s*\(#\d+\)\s*/g, ' ')
+    .replace(/\b20\d{2}\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function createScopedPraksaStemQuery(
+  stem: string,
+  scope: PraksaFilterScope | 'sudska_split' | 'upravna_split',
+  limit: number
+) {
+  let q = supabase
+    .from('praksa')
+    .select('id, naziv_datoteke, chunk_index, sadrzaj')
+    .ilike('sadrzaj', `%${stem}%`);
+
+  if (scope === 'sudska' || scope === 'sudska_split') {
+    q = q.ilike('naziv_datoteke', '%Praksa upravnih sudova%');
+  } else if (scope === 'upravna' || scope === 'upravna_split') {
+    q = q.not('naziv_datoteke', 'ilike', '%Praksa upravnih sudova%');
+  } else if (scope === 'nuv') {
+    q = q.or(
+      'naziv_datoteke.ilike.%naknada za uređenje voda%,naziv_datoteke.ilike.%naknada za uredenje voda%,naziv_datoteke.ilike.%nuv%'
+    );
+  } else if (scope === 'vd') {
+    q = q.or('naziv_datoteke.ilike.%vodni doprinos%,naziv_datoteke.ilike.%vd%');
+  }
+
+  return q.order('id', { ascending: false }).limit(limit);
+}
+
 /**
  * Hibridna pretraga Baze prakse:
- * Spaja paralelnu IDF pretragu po ključnim riječima (bez čitanja sporih TOAST vektora na cijeloj tablici)
- * s egzaktnim 3072-dim vektorskim rerankingom po primarnom ključu za najbolje kandidate.
+ * Spaja paralelnu SQL-filtriranu IDF pretragu po ključnim riječima (odvojeno za upravnu i sudsku praksu
+ * kako noviji upravni spisi ne bi istisnuli sudske presude) s egzaktnim 3072-dim vektorskim rerankingom
+ * po primarnom ključu za najbolje kandidate.
  */
 export async function searchPraksaHybrid(params: {
   queryText: string;
@@ -592,18 +715,26 @@ export async function searchPraksaHybrid(params: {
     queryEmbedding3072 = null,
   } = params;
 
-  const activeStems = keywords.slice(0, 10);
+  const activeStems = keywords.slice(0, filterScope === 'sve' ? 8 : 10);
 
-  // 1. Paralelna pretraga sadržaja po svakom korijenu riječi (najnovije odluke prve!)
-  const stemQueries = activeStems.map((kw) =>
-    supabase
-      .from('praksa')
-      .select('id, naziv_datoteke, chunk_index, sadrzaj')
-      .ilike('sadrzaj', `%${kw.stem}%`)
-      .order('id', { ascending: false })
-      .limit(80)
-      .then((res) => ({ kw, rows: res.data || [] }))
-  );
+  // 1. Paralelna pretraga sadržaja po svakom korijenu riječi sa SQL filtrom opsega.
+  //    Kod opsega 'sve' paralelno povlačimo oba sloja (upravna + sudska praksa) da stariji ID-jevi
+  //    sudskih presuda nikad ne budu istisnuti novijim upravnim rješenjima!
+  const stemQueries = activeStems.map((kw) => {
+    if (filterScope === 'sve') {
+      return Promise.all([
+        createScopedPraksaStemQuery(kw.stem, 'upravna_split', 45),
+        createScopedPraksaStemQuery(kw.stem, 'sudska_split', 45),
+      ]).then(([upRes, sudRes]) => ({
+        kw,
+        rows: [...(upRes.data || []), ...(sudRes.data || [])],
+      }));
+    }
+    return createScopedPraksaStemQuery(kw.stem, filterScope, 80).then((res) => ({
+      kw,
+      rows: res.data || [],
+    }));
+  });
 
   // 2. Usporedno pretraži i naslove u memorijskom katalogu (0ms) za imena stranaka, gradove ili kategorije
   const titleMatchedNames = new Set<string>();
@@ -666,11 +797,11 @@ export async function searchPraksaHybrid(params: {
 
     // IDF faktor rijetkosti pojma: rijedak pravni pojam nosi znatno veću težinu od općenitog
     const rarityFactor =
-      filteredRows.length <= 8
+      filteredRows.length <= 10
         ? 1.9
-        : filteredRows.length <= 22
+        : filteredRows.length <= 28
         ? 1.5
-        : filteredRows.length <= 45
+        : filteredRows.length <= 55
         ? 1.2
         : 0.9;
     const weightedPoints = kw.weight * rarityFactor;
@@ -753,23 +884,50 @@ export async function searchPraksaHybrid(params: {
 
   if (chunkMap.size === 0) return [];
 
-  // 4. Odaberi top ~68 chunkova za točni 3072-dim vektorski reranking (po primarnom ključu < 500ms!)
+  // 4. Odaberi top ~72 chunka za točni 3072-dim vektorski reranking (po primarnom ključu < 500ms!)
+  //    Kod opsega 'sve' rezerviramo dio slotova za sudsku praksu kako ju upravna rješenja ne bi izgurala prije vektorske provjere.
   const allCandidates = Array.from(chunkMap.values()).map((c) => {
     const docBonus = (docLexicalTotal.get(c.naziv_datoteke) || 0) * 0.45;
     const areaBonus = matchesCasePodrucje(c.naziv_datoteke, casePodrucje) ? 3.0 : 0;
+    const isSudska = isSudskaPraksaTitle(c.naziv_datoteke);
     const isNeupravnoDoc = /mi[šs]ljenja i naputci|neupravno/i.test(c.naziv_datoteke);
-    const isAdvisorRjesenje =
-      !/upravnih sudova|upravni spor|presud/i.test(c.naziv_datoteke) &&
-      (!isNeupravnoDoc || casePodrucje === 'NEUPRAVNO');
+    const isAdvisorRjesenje = !isSudska && (!isNeupravnoDoc || casePodrucje === 'NEUPRAVNO');
     const advisorBonus = preferAdvisorDecisions && isAdvisorRjesenje ? 2.0 : 0;
     return {
       ...c,
+      isSudska,
       preRankScore: c.lexScore + docBonus + areaBonus + advisorBonus,
     };
   });
 
   allCandidates.sort((a, b) => b.preRankScore - a.preRankScore);
-  const topForVectors = allCandidates.slice(0, 68);
+
+  let topForVectors = allCandidates.slice(0, 72);
+  if (filterScope === 'sve' && allCandidates.length > 72) {
+    const sudskaPool = allCandidates.filter((c) => c.isSudska);
+    const upravnaPool = allCandidates.filter((c) => !c.isSudska);
+    const targetSudska = Math.min(sudskaPool.length, 30);
+    const targetUpravna = Math.min(upravnaPool.length, 72 - targetSudska);
+    const pickedIds = new Set<number>();
+    const balanced: typeof allCandidates = [];
+
+    for (const c of sudskaPool.slice(0, targetSudska)) {
+      pickedIds.add(c.id);
+      balanced.push(c);
+    }
+    for (const c of upravnaPool.slice(0, targetUpravna)) {
+      pickedIds.add(c.id);
+      balanced.push(c);
+    }
+    for (const c of allCandidates) {
+      if (balanced.length >= 72) break;
+      if (!pickedIds.has(c.id)) {
+        pickedIds.add(c.id);
+        balanced.push(c);
+      }
+    }
+    topForVectors = balanced;
+  }
 
   const vectorSimilarityById = new Map<number, number>();
   if (queryEmbedding3072 && topForVectors.length > 0) {
@@ -820,7 +978,7 @@ export async function searchPraksaHybrid(params: {
 
     const combined =
       cos > 0
-        ? Math.min(0.98, cos * 0.52 + normLex * 0.42 + bonus)
+        ? Math.min(0.98, cos * 0.56 + normLex * 0.38 + bonus)
         : Math.min(0.95, 0.45 + normLex * 0.45 + bonus);
 
     const existing = groupedDocs.get(cand.naziv_datoteke);
@@ -855,28 +1013,66 @@ export async function searchPraksaHybrid(params: {
     (a, b) => b.hybridScore - a.hybridScore
   );
 
-  // Ako se traži nacrt ili rad na spisu (`preferAdvisorDecisions`), osiguraj da korisnik dobije
-  // i svoja vlastita drugostupanjska rješenja (radi strukture i stila) i relevantnu sudsku praksu!
-  let selectedDocs = allDocsRanked.slice(0, praksaCount);
-  if (preferAdvisorDecisions && filterScope === 'sve' && allDocsRanked.length > praksaCount) {
-    const advisorDocs = allDocsRanked.filter(
+  // Deduplikacija ponavljajućih serija iste stranke (npr. E. d.d. #96, #97, #98) kako 1 serija
+  // ne bi zauzela većinu rezultata umjesto raznolike prakse
+  const primaryDiverse: typeof allDocsRanked = [];
+  const overflowDuplicates: typeof allDocsRanked = [];
+  const seenSeries = new Set<string>();
+  for (const doc of allDocsRanked) {
+    const sKey = normalizePraksaSeriesKey(doc.naziv_datoteke);
+    if (!seenSeries.has(sKey)) {
+      seenSeries.add(sKey);
+      primaryDiverse.push(doc);
+    } else {
+      overflowDuplicates.push(doc);
+    }
+  }
+  const diverseRanked = [...primaryDiverse, ...overflowDuplicates];
+
+  // Uravnotežen odabir kod opsega 'sve': osiguraj da korisnik dobije i relevantnu sudsku praksu
+  // i upravna rješenja (posebice vlastita drugostupanjska rješenja kod izrade nacrta).
+  let selectedDocs = diverseRanked.slice(0, praksaCount);
+  if (filterScope === 'sve' && diverseRanked.length > praksaCount) {
+    const sudskaDocs = diverseRanked.filter(
+      (d) => isSudskaPraksaTitle(d.naziv_datoteke) && d.hybridScore >= 0.55
+    );
+    const advisorDocs = diverseRanked.filter(
       (d) =>
         parsePraksaMetadata(d.naziv_datoteke, d.chunks[0]?.sadrzaj).vrsta ===
         'Drugostupanjsko rješenje'
     );
-    const otherDocs = allDocsRanked.filter(
-      (d) =>
-        parsePraksaMetadata(d.naziv_datoteke, d.chunks[0]?.sadrzaj).vrsta !==
-        'Drugostupanjsko rješenje'
+    const upravnaDocs = diverseRanked.filter(
+      (d) => !isSudskaPraksaTitle(d.naziv_datoteke) && d.hybridScore >= 0.55
     );
 
-    const minAdvisor = Math.min(advisorDocs.length, Math.max(2, Math.ceil(praksaCount * 0.6)));
-    const picked = new Map<string, (typeof allDocsRanked)[number]>();
-    for (const d of advisorDocs.slice(0, minAdvisor)) picked.set(d.naziv_datoteke, d);
-    for (const d of [...otherDocs, ...advisorDocs]) {
+    const picked = new Map<string, (typeof diverseRanked)[number]>();
+
+    if (preferAdvisorDecisions) {
+      const minAdvisor = Math.min(advisorDocs.length, Math.max(2, Math.ceil(praksaCount * 0.5)));
+      const minSudska = Math.min(
+        sudskaDocs.length,
+        Math.max(1, Math.min(3, Math.floor(praksaCount * 0.35)))
+      );
+      for (const d of advisorDocs.slice(0, minAdvisor)) picked.set(d.naziv_datoteke, d);
+      for (const d of sudskaDocs.slice(0, minSudska)) {
+        if (picked.size >= praksaCount) break;
+        picked.set(d.naziv_datoteke, d);
+      }
+    } else {
+      const minSudska = Math.min(sudskaDocs.length, Math.min(2, Math.floor(praksaCount / 2)));
+      const minUpravna = Math.min(upravnaDocs.length, Math.min(2, Math.floor(praksaCount / 2)));
+      for (const d of sudskaDocs.slice(0, minSudska)) picked.set(d.naziv_datoteke, d);
+      for (const d of upravnaDocs.slice(0, minUpravna)) {
+        if (picked.size >= praksaCount) break;
+        picked.set(d.naziv_datoteke, d);
+      }
+    }
+
+    for (const d of diverseRanked) {
       if (picked.size >= praksaCount) break;
       if (!picked.has(d.naziv_datoteke)) picked.set(d.naziv_datoteke, d);
     }
+
     selectedDocs = Array.from(picked.values()).sort((a, b) => b.hybridScore - a.hybridScore);
   }
 
@@ -1064,8 +1260,8 @@ export async function searchKnowledge(
     );
 
     const [citiraniPitanje, citiraniPraksa] = await Promise.all([
-      fetchArticles(refsPitanje, 'citiran_u_pitanju', 12),
-      fetchArticles(refsPraksa, 'citiran_u_praksi', 10),
+      fetchArticles(refsPitanje, 'citiran_u_pitanju', 16),
+      fetchArticles(refsPraksa, 'citiran_u_praksi', 12),
     ]);
 
     const seen = new Set<string>();

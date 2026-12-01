@@ -528,20 +528,26 @@ export async function generateLegalDraft(payload: GenerateDraftPayload): Promise
       puniTekstZalbe,
       spisSummary,
       ...stitchedPractices.map((p) => p.fullText.slice(0, 4000)),
-    ].join('\n');
+    ]
+      .join('\n')
+      .slice(0, 35000);
 
-    const { zakoni } = await searchKnowledge(
-      `${ishodConfig.zupClanak} ${combinedNotes} ${predmet.stranka} ${(puniTekstZalbe || spisSummary).slice(0, 600)}`,
-      {
-        filterScope: 'sve',
-        zakoniCount: 10,
-        praksaCount: 0,
-        extraTextForRefs: extraRefsCorpus,
-        explicitKeywords: customKeywords,
-        napomena: combinedNotes,
-        casePodrucje: predmet.podrucje,
-      }
+    const zakoniSemanticQuery = buildCaseRetrievalQuery(
+      `${ishodConfig.zupClanak} ${predmet.podrucje} ${predmet.stranka}`,
+      docs,
+      combinedNotes
     );
+
+    const { zakoni } = await searchKnowledge(zakoniSemanticQuery, {
+      filterScope: 'sve',
+      zakoniCount: 10,
+      praksaCount: 0,
+      extraTextForRefs: extraRefsCorpus,
+      explicitKeywords: customKeywords,
+      napomena: combinedNotes,
+      casePodrucje: predmet.podrucje,
+      zalbaText: puniTekstZalbe,
+    });
 
     const zakoniTekst = formatZakoni(zakoni);
 

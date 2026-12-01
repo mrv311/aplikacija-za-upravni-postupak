@@ -172,8 +172,11 @@ export function parsePraksaMetadata(
     /O\s*D\s*G\s*O\s*V\s*O\s*R\s+N\s*A\s+T\s*U\s*Ž\s*B\s*U|PREDMET:\s*ODGOVOR NA TUŽBU/i.test(
       contentHead
     );
-  const isSudskaNaziv = /upravnih sudova|upravni spor|presud/i.test(nazivDatoteke);
-  const isNeupravnoNaziv = /mi[šs]ljenja i naputci|neupravno/i.test(nazivDatoteke);
+  const bracketHeaderRaw = nazivDatoteke.match(/^\[([^\]]+)\]/)?.[1] || '';
+  const isNeupravnoNaziv = /mi[šs]ljenja i naputci|neupravno/i.test(bracketHeaderRaw || nazivDatoteke);
+  const isSudskaNaziv =
+    !isNeupravnoNaziv &&
+    /praksa upravnih sudova|upravnih sudova|upravni spor/i.test(bracketHeaderRaw || nazivDatoteke);
 
   let vrsta: ParsedPraksaMeta['vrsta'] = 'Drugostupanjsko rješenje';
   if (isOdgovorNaTuzbu) {

@@ -453,20 +453,37 @@ ${coreZfvg}`,
         updatedAt: now,
       };
     } else if (params.type === 'obrazlozenje') {
+      // Dohvati i JMNP te povezane propise i relevantnu praksu putem RAG-a kako bi obrazloženje bilo potpuno utemeljeno
+      const [coreJmnp, ragObrazlozenje] = await Promise.all([
+        fetchCoreJmnpArticles(),
+        searchKnowledge(
+          `${project.puniNazivAkta}\n${project.maticniPropisi.join(', ')}\n${aktualniNacrt.rawText.slice(0, 2800)}`,
+          {
+            zakoniCount: 8,
+            praksaCount: 6,
+            extraTextForRefs: aktualniNacrt.rawText.slice(0, 24000),
+            filterScope: 'sve',
+            napomena: `${project.puniNazivAkta} | ${project.maticniPropisi.join(', ')}`,
+            casePodrucje: project.pravnoPodrucje || 'NUV',
+            preferAdvisorDecisions: false,
+          }
+        ).catch(() => ({ zakoni: [], praksa: [] })),
+      ]);
+
       const { text } = await generateText({
         model: google(aiModelName),
         system: `Ti si viši stručni savjetnik i nomotehničar u Ministarstvu zaštite okoliša i zelene tranzicije RH.
 Sastavi cjelovito, službeno **OBRAZLOŽENJE** uz Nacrt prijedloga propisa, spremno za upućivanje u postupak savjetovanja s javnošću i na Vladu RH, u potpunosti usklađeno s Aktualnim nacrtom i JMNP-om (NN 74/15).
 
-STRUKTURA OBRAZLOŽENJA (piši čisti Markdown s podnaslovima ## i ###):
+STRUKTURA OBRAZLOŽENJA (piši čisti Markdown s podnaslovima ## i ###; ne spominji interne XML oznake):
 1. ## I. OPĆI DIO (Pravna osnova, ocjena stanja i osnovna pitanja koja se uređuju)
-   - Točan citat pravne osnove s PUNIM i točnim nizom brojeva Narodnih novina (provjeri preambulu nacrta!).
+   - Točan citat pravne osnove s PUNIM i točnim nizom brojeva Narodnih novina (provjeri preambulu nacrta i članke iz <zakoni>!).
    - Opis instituta, obveznika, osnovice i namjene prihoda.
-   - Razlozi donošenja novog propisa (podaci od 2006., ukidanje vodnoga doprinosa, smanjenje prihoda, klimatske promjene i investicijski ciklus, obveze izvještavanja DZS/Eurostat).
+   - Razlozi donošenja novog propisa (podaci iz priloženih dokumenata, eventualni provedbeni problemi vidljivi iz <praksa>, financijski i investicijski razlozi, obveze izvještavanja).
    - Ocjenjivanje financijskih učinaka i izjava o potrebnosti dodatnih sredstava u Državnom proračunu RH (i eventualni zaključak Radne skupine za administrativne cijene ako je u dokumentima).
 2. ## II. OBJAŠNJENJE POJEDINIH ODREDABA
    - Taksativno za SVAKI pojedini članak aktualnog nacrta podnaslov ### Uz članak 1., ### Uz članak 2., ... sve do zadnjeg članka!
-   - Precizno objasni svrhu, novine, tarife, oslobođenja/olakšice, obveze JLS-a, prijelazne i završne odredbe.`,
+   - Precizno objasni svrhu, novine, tarife, oslobođenja/olakšice, obveze JLS-a, prijelazne i završne odredbe uz oslonac na <zakoni> i <praksa>.`,
         prompt: `PROJEKT: ${project.puniNazivAkta}
 ${params.customInstructions ? `POSEBNE UPUTE KORISNIKA: ${params.customInstructions}\n` : ''}
 
@@ -476,7 +493,20 @@ TABLICA PRIMJEDBI:
 ${primjedbeStats}
 
 MATIČNI ZAKON (ZFVG):
-${coreZfvg}`,
+${coreZfvg}
+
+JMNP (NN 74/15):
+${coreJmnp}
+
+POVEZANI ČLANCI PROPISA IZ BAZE:
+<zakoni>
+${formatZakoni(ragObrazlozenje.zakoni)}
+</zakoni>
+
+RELEVANTNA UPRAVNA I SUDSKA PRAKSA IZ BAZE (ZA PROVEDBENO OBRAZLOŽENJE NOVINA):
+<praksa>
+${formatPraksa(ragObrazlozenje.praksa)}
+</praksa>`,
       });
 
       record = {

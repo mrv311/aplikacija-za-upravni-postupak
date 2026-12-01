@@ -14,6 +14,12 @@ import {
   findLinkedZupRjesenjeForQuery,
   type PovezanoRjesenjeWithDoc,
 } from '@/lib/spor-zup-matcher';
+import {
+  searchKnowledge,
+  buildCaseRetrievalQuery,
+  formatZakoni,
+  formatPraksa,
+} from '@/lib/rag';
 const wordExtractor = new WordExtractor();
 
 export interface ExtractedDocResult {
@@ -381,6 +387,59 @@ export async function generateAiOdgovorAction(
   try {
     const hasDocuments = Boolean(params.tuzbaTekst || params.rjesenjeTekst);
 
+    // Hibridni RAG iz baze važećih propisa (zakoni) i baze sudske/upravne prakse (praksa)
+    const ragDocsForQuery: Array<{ tip_dokumenta: string; raw_text: string }> = [];
+    if (params.tuzbaTekst?.trim()) {
+      ragDocsForQuery.push({ tip_dokumenta: 'Tužba (žalba)', raw_text: params.tuzbaTekst });
+    }
+    if (params.rjesenjeTekst?.trim()) {
+      ragDocsForQuery.push({ tip_dokumenta: 'Pobijano rješenje', raw_text: params.rjesenjeTekst });
+    }
+
+    const baseQuery = [
+      params.predmet,
+      params.vrstaSpora,
+      params.sazetakTuzbe,
+      params.dodatneUpute,
+      'odgovor na tužbu troškovi upravnog spora čl. 79. ZUS',
+    ]
+      .filter(Boolean)
+      .join(' | ');
+
+    const semanticQuery = buildCaseRetrievalQuery(
+      baseQuery,
+      ragDocsForQuery,
+      [params.sazetakTuzbe, params.dodatneUpute].filter(Boolean).join(' | ')
+    );
+
+    const extraRefsCorpus = [
+      params.tuzbaTekst?.slice(0, 18000) || '',
+      params.rjesenjeTekst?.slice(0, 15000) || '',
+      params.zupPodaci?.slice(0, 3000) || '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    let zakoniKontekst = '';
+    let praksaKontekst = '';
+    try {
+      const ragRes = await searchKnowledge(semanticQuery, {
+        zakoniCount: 10,
+        praksaCount: 8,
+        extraTextForRefs: extraRefsCorpus,
+        filterScope: 'sve',
+        napomena: [params.predmet, params.sazetakTuzbe, params.dodatneUpute]
+          .filter(Boolean)
+          .join(' | '),
+        zalbaText: params.tuzbaTekst || '',
+        preferAdvisorDecisions: false,
+      });
+      zakoniKontekst = formatZakoni(ragRes.zakoni);
+      praksaKontekst = formatPraksa(ragRes.praksa);
+    } catch (ragErr) {
+      console.warn('RAG upozorenje kod generiranja odgovora na tužbu:', ragErr);
+    }
+
     const docContext = `
 ${params.tuzbaTekst ? `=== IZVORNI TEKST TUŽBE (odvjetnik / tužitelj) ===\n${params.tuzbaTekst.slice(0, 15000)}\n=== KRAJ TEKSTA TUŽBE ===` : ''}
 
@@ -405,18 +464,31 @@ ${params.dodatneUpute ? `- POSEBNE UPUTE I FOKUS ODVJETNIKA/SAVJETNIKA MINISTARS
 
 ${hasDocuments ? `PRILOŽENI IZVORNI DOKUMENTI:\n${docContext}` : ''}
 
+MJERODAVNI ČLANCI VAŽEĆIH PROPISA IZ BAZE ZAKONA:
+<zakoni>
+${zakoniKontekst || 'Nisu dohvaćeni dodatni članci.'}
+</zakoni>
+
+STVARNA UPRAVNA I SUDSKA PRAKSA IZ BAZE PRAKSE (PRESUDE UPRAVNIH SUDOVA, VUSRH I RJEŠENJA II. STUPNJA):
+<praksa>
+${praksaKontekst || 'Nema pronađene srodne prakse u bazi.'}
+</praksa>
+
 UPUTE ZA SASTAVLJANJE OBRAZLOŽENJA:
 1. Stil mora biti besprijekoran, autoritativan, stručan, dosljedan hrvatskoj upravnosudskoj praksi i Zakonu o upravnim sporovima („Narodne novine“, broj: 36/24 i 39/26).
 2. Piši iz perspektive tuženika ("Tuženik u cijelosti osporava...", "Tuženik ističe...", "Tuženik predlaže...").
-3. Ako su priloženi tekst tužbe i/ili rješenja:
+3. STROGO OSLANJANJE NA BAZU ZAKONA I PRAKSE:
+   - Pozivaj se na točne članke iz <zakoni> i stvarna pravna shvaćanja te presude iz <praksa>.
+   - NIKADA ne izmišljaj poslovne brojeve sudskih presuda ili članke zakona koji nisu navedeni u izvorima!
+4. Ako su priloženi tekst tužbe i/ili rješenja:
    - IZVUCI TOČNE navode tužitelja (npr. pogrešno utvrđeno činjenično stanje, prigovor zastare, osporavanje statusa obveznika/fiducijara, prigovor nenadležnosti, troškovi).
-   - ARGUMENTIRANO IH POBIJJ točku po točku, pozivajući se na točne činjenice iz pobijanog rješenja i mjerodavne članke zakona (npr. Zakon o financiranju vodnoga gospodarstva, Zakon o vodama, ZUP, itd.).
-4. Strukturiraj tekst u 4 cjeline označene rimskim brojevima (I., II., III., IV.), s jasnim odlomcima odvojenim praznim redom:
+   - ARGUMENTIRANO IH POBIJ točku po točku, pozivajući se na točne činjenice iz pobijanog rješenja i mjerodavne članke iz <zakoni>.
+5. Strukturiraj tekst u 4 cjeline označene rimskim brojevima (I., II., III., IV.), s jasnim odlomcima odvojenim praznim redom:
    - I. Prikaz tužbe i tužbenih navoda (točan sažetak onoga što tužitelj traži, koje rješenje pobija i na čemu temelji tužbu).
-   - II. Očitovanje tuženika po tužbenim navodima (meritum: detaljno pobijanje svakog razloga iz tužbe uz pozivanje na dokaze u spisu i mjerodavno materijalno pravo).
-   - III. Sudska praksa i troškovi upravnog spora (referenca na ustaljenu praksu Visokog upravnog suda RH u istovrsnim predmetima, te obrazloženje neosnovanosti zahtjeva za troškove postupka sukladno članku 79. ZUS-a).
+   - II. Očitovanje tuženika po tužbenim navodima (meritum: detaljno pobijanje svakog razloga iz tužbe uz pozivanje na dokaze u spisu i mjerodavno materijalno pravo iz <zakoni>).
+   - III. Sudska praksa i troškovi upravnog spora (referenca na relevantnu praksu upravnih sudova i VUSRH iz <praksa>, te obrazloženje neosnovanosti zahtjeva za troškove postupka sukladno članku 79. ZUS-a).
    - IV. Zaključak i prijedlog sudu (jasan prijedlog da Sud odbije tužbeni zahtjev tužitelja u cijelosti kao neosnovan, te odbije zahtjev za naknadom troškova spora).
-5. Vrati ISKLJUČIVO čisti tekst odlomaka (bez zaglavlja KLASA/URBROJ, bez "Zagreb,", bez "S poštovanjem" i bez potpisa, jer se to automatski uklapa u Word predložak).`;
+6. Vrati ISKLJUČIVO čisti tekst odlomaka (bez zaglavlja KLASA/URBROJ, bez "Zagreb,", bez "S poštovanjem", bez potpisa i bez spominjanja internih XML oznaka, jer se tekst automatski uklapa u Word predložak).`;
 
     const { text } = await generateText({
       model: google('gemini-3.8-flash'),
