@@ -37,9 +37,13 @@ import { generateAiSporoviNarrativeAction } from '@/app/actions/reportActions';
 
 interface SporoviIzvjestajViewProps {
   initialSporovi: UpravniSpor[];
+  initialRjesavatelj?: string;
 }
 
-export default function SporoviIzvjestajView({ initialSporovi }: SporoviIzvjestajViewProps) {
+export default function SporoviIzvjestajView({
+  initialSporovi,
+  initialRjesavatelj = 'Svi',
+}: SporoviIzvjestajViewProps) {
   // Filteri
   const [razdoblje, setRazdoblje] = useState<SporoviReportFilters['razdoblje']>('sve');
   const [datumOd, setDatumOd] = useState('');
@@ -48,7 +52,7 @@ export default function SporoviIzvjestajView({ initialSporovi }: SporoviIzvjesta
   const [status, setStatus] = useState('Svi');
   const [vrsta, setVrsta] = useState('Sve');
   const [troskoviFilter, setTroskoviFilter] = useState('Sve');
-  const [rjesavatelj, setRjesavatelj] = useState('Svi');
+  const [rjesavatelj, setRjesavatelj] = useState(initialRjesavatelj);
   const [searchQuery, setSearchQuery] = useState('');
 
   // AI narativno izvješće i izvozi
@@ -729,22 +733,153 @@ export default function SporoviIzvjestajView({ initialSporovi }: SporoviIzvjesta
             </div>
 
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-              <p className="text-2xs font-bold text-slate-400 uppercase tracking-wider mb-2">Zaduženje službenika:</p>
+              <p className="text-2xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                Najopterećeniji službenici (klik za filtriranje):
+              </p>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {metrics.rjesavatelji.slice(0, 4).map((r) => (
-                  <div
+                  <button
+                    type="button"
                     key={r.rjesavatelj}
-                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-0.5"
+                    onClick={() =>
+                      setRjesavatelj(rjesavatelj === r.rjesavatelj ? 'Svi' : r.rjesavatelj)
+                    }
+                    className={`text-left p-2.5 rounded-xl border space-y-1 transition-colors cursor-pointer ${
+                      rjesavatelj === r.rjesavatelj
+                        ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-400 dark:border-indigo-700'
+                        : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/80 hover:border-indigo-300'
+                    }`}
                   >
-                    <p className="font-bold text-slate-900 dark:text-slate-100 truncate">{r.rjesavatelj}</p>
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {r.rjesavatelj}
+                      </p>
+                      {(r.odbijeno + r.uvazeno + r.obustavljeno) > 0 && (
+                        <span className="text-2xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 shrink-0">
+                          {r.stopaUspjeha}%
+                        </span>
+                      )}
+                    </div>
                     <p className="text-2xs text-slate-500">
-                      Zaduženo: <strong>{r.ukupno}</strong> | Riješeno: <strong>{r.rijeseno}</strong>
+                      Ukupno: <strong>{r.ukupno}</strong> • Riješeno: <strong>{r.rijeseno}</strong>
                     </p>
-                  </div>
+                    <p className="text-2xs flex items-center gap-2">
+                      <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                        ✓ {r.odbijeno} odb.
+                      </span>
+                      <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                        ✗ {r.uvazeno} pon.
+                      </span>
+                      <span className="text-blue-600 dark:text-blue-400">
+                        {r.obustavljeno} obust.
+                      </span>
+                    </p>
+                  </button>
                 ))}
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* ============================================================ */}
+      {/* 4b. EVIDENCIJA ISHODA UPRAVNIH SPOROVA PO SLUŽBENICIMA        */}
+      {/* ============================================================ */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-2">
+              <User className="w-4 h-4 text-indigo-500" />
+              <span>Evidencija ishoda upravnih sporova po službenicima ({metrics.rjesavatelji.length})</span>
+            </h4>
+            <p className="text-2xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Kliknite na službenika za filtriranje donje tablice sporova • Uspješnost = (Odbijeno + Obustavljeno) / Presuđeni s ishodom
+            </p>
+          </div>
+          {rjesavatelj !== 'Svi' && (
+            <button
+              type="button"
+              onClick={() => setRjesavatelj('Svi')}
+              className="text-2xs font-semibold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 cursor-pointer w-fit"
+            >
+              ✕ Poništi filter ({rjesavatelj})
+            </button>
+          )}
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-2xs uppercase">
+                <th className="py-2 px-2 font-bold">Službenik / Rješavatelj</th>
+                <th className="py-2 px-2 text-center font-bold">Ukupno</th>
+                <th className="py-2 px-2 text-center font-bold">U radu</th>
+                <th className="py-2 px-2 text-center font-bold">Riješeno</th>
+                <th className="py-2 px-2 text-center font-bold text-emerald-600 dark:text-emerald-400">Odbijeno (potvrđeno)</th>
+                <th className="py-2 px-2 text-center font-bold text-rose-600 dark:text-rose-400">Poništeno (uvaženo)</th>
+                <th className="py-2 px-2 text-center font-bold text-blue-600 dark:text-blue-400">Obustavljeno</th>
+                <th className="py-2 px-2 text-center font-bold">Uspješnost %</th>
+                <th className="py-2 px-2 text-right font-bold">Dosuđeni troškovi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-300">
+              {metrics.rjesavatelji.map((r) => {
+                const isSelected = rjesavatelj === r.rjesavatelj;
+                const poznati = r.odbijeno + r.uvazeno + r.obustavljeno;
+                return (
+                  <tr
+                    key={r.rjesavatelj}
+                    onClick={() => setRjesavatelj(isSelected ? 'Svi' : r.rjesavatelj)}
+                    className={`cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'bg-indigo-50/80 dark:bg-indigo-950/40 font-semibold'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                    }`}
+                  >
+                    <td className="py-2.5 px-2 font-semibold text-slate-900 dark:text-slate-100">
+                      {r.rjesavatelj}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-bold">{r.ukupno}</td>
+                    <td className="py-2.5 px-2 text-center">
+                      <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-semibold">
+                        {r.uTijeku}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-semibold">{r.rijeseno}</td>
+                    <td className="py-2.5 px-2 text-center font-bold text-emerald-700 dark:text-emerald-400">
+                      {r.odbijeno}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-bold text-rose-600 dark:text-rose-400">
+                      {r.uvazeno}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-semibold text-blue-600 dark:text-blue-400">
+                      {r.obustavljeno}
+                    </td>
+                    <td className="py-2.5 px-2 text-center">
+                      {poznati > 0 ? (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-2xs font-bold ${
+                            r.stopaUspjeha >= 75
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                              : r.stopaUspjeha >= 50
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                              : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                          }`}
+                        >
+                          {r.stopaUspjeha}%
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">-</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-mono font-medium">
+                      {r.ukupnoTroskovaEur > 0 ? formatEur(r.ukupnoTroskovaEur) : '-'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
 

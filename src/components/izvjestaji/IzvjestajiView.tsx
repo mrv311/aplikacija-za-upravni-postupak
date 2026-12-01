@@ -50,6 +50,7 @@ import {
 import { generateAiReportNarrativeAction } from '@/app/actions/reportActions';
 import { getSluzbeniciAction } from '@/app/actions/predmetActions';
 import type { UpravniSpor } from '@/lib/upravni-sporovi';
+import { computeOfficialSporStats } from '@/lib/spor-matcher';
 import SporoviIzvjestajView from '@/components/izvjestaji/SporoviIzvjestajView';
 
 interface Props {
@@ -60,6 +61,7 @@ interface Props {
 export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }: Props) {
   // Glavni tab (ZUP ili ZUS)
   const [activeMainTab, setActiveMainTab] = useState<'zup' | 'zus'>('zup');
+  const [selectedZusRjesavatelj, setSelectedZusRjesavatelj] = useState<string>('Svi');
 
   // Stanje filtera (ZUP)
   const [period, setPeriod] = useState<ReportPeriodPreset>('ova-godina');
@@ -236,7 +238,11 @@ export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }:
       </div>
 
       {activeMainTab === 'zus' ? (
-        <SporoviIzvjestajView initialSporovi={initialSporovi} />
+        <SporoviIzvjestajView
+          key={selectedZusRjesavatelj}
+          initialSporovi={initialSporovi}
+          initialRjesavatelj={selectedZusRjesavatelj}
+        />
       ) : (
         <>
           {/* ============================================================ */}
@@ -922,11 +928,17 @@ export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }:
                 <th className="py-3 px-4 text-center">Dopisi (žalbe / dopune)</th>
                 <th className="py-3 px-4 text-center">Odgovori na tužbu</th>
                 <th className="py-3 px-4 text-center">Vraćeno na doradu</th>
+                <th className="py-3 px-4 text-left">Upravni sporovi (ishodi)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {metrics.sluzbeniciBreakdown.length > 0 ? (
-                metrics.sluzbeniciBreakdown.map((row) => (
+                metrics.sluzbeniciBreakdown.map((row) => {
+                  const sporStat =
+                    row.sluzbenik !== 'Neraspoređeno / U mom radu'
+                      ? computeOfficialSporStats(row.sluzbenik, initialSporovi)
+                      : null;
+                  return (
                   <tr
                     key={row.sluzbenik}
                     className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
@@ -973,11 +985,45 @@ export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }:
                         <span className="text-slate-400">0</span>
                       )}
                     </td>
+                    <td className="py-3 px-4">
+                      {sporStat && sporStat.ukupno > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedZusRjesavatelj(row.sluzbenik);
+                            setActiveMainTab('zus');
+                          }}
+                          className="text-left inline-flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition-colors cursor-pointer"
+                          title="Otvori izvješće upravnih sporova za ovog službenika"
+                        >
+                          <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                            ✓ {sporStat.odbijeno}
+                          </span>
+                          <span className="font-bold text-rose-600 dark:text-rose-400">
+                            ✗ {sporStat.uvazeno}
+                          </span>
+                          {sporStat.obustavljeno > 0 && (
+                            <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                              • {sporStat.obustavljeno} ob.
+                            </span>
+                          )}
+                          <span className="text-slate-500">({sporStat.uTijeku} u radu)</span>
+                          {(sporStat.odbijeno + sporStat.uvazeno + sporStat.obustavljeno) > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-bold text-[10px]">
+                              {sporStat.stopaUspjeha}%
+                            </span>
+                          )}
+                        </button>
+                      ) : (
+                        <span className="text-slate-400 text-[11px]">—</span>
+                      )}
+                    </td>
                   </tr>
-                ))
+                  );
+                })
               ) : (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-400">
+                  <td colSpan={10} className="py-8 text-center text-slate-400">
                     Nema podataka za prikaz.
                   </td>
                 </tr>

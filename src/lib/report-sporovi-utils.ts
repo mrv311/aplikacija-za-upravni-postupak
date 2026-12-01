@@ -1,4 +1,5 @@
 import type { UpravniSpor } from '@/lib/upravni-sporovi';
+import { classifySporIshod } from '@/lib/spor-matcher';
 
 export interface SporoviReportFilters {
   razdoblje: 'sve' | '2026' | '2025' | '2024' | '2023' | 'custom';
@@ -67,6 +68,12 @@ export interface SporoviReportMetrics {
     ukupno: number;
     uTijeku: number;
     rijeseno: number;
+    odbijeno: number;
+    uvazeno: number;
+    obustavljeno: number;
+    ostalo: number;
+    stopaUspjeha: number;
+    ukupnoTroskovaEur: number;
   }>;
 }
 
@@ -238,7 +245,19 @@ export function calculateSporoviReportMetrics(sporovi: UpravniSpor[]): SporoviRe
   >();
 
   const predmetiMap = new Map<string, { ukupno: number; uTijeku: number; rijeseno: number }>();
-  const rjesavateljiMap = new Map<string, { ukupno: number; uTijeku: number; rijeseno: number }>();
+  const rjesavateljiMap = new Map<
+    string,
+    {
+      ukupno: number;
+      uTijeku: number;
+      rijeseno: number;
+      odbijeno: number;
+      uvazeno: number;
+      obustavljeno: number;
+      ostalo: number;
+      troskoviEur: number;
+    }
+  >();
 
   // Inicijaliziraj poznate sudove
   const knownSudovi = [
@@ -398,15 +417,30 @@ export function calculateSporoviReportMetrics(sporovi: UpravniSpor[]): SporoviRe
     if (isCompleted) pStat.rijeseno++;
     else pStat.uTijeku++;
 
-    // Grupiranje po rješavatelju
+    // Grupiranje po rješavatelju (uključujući ishode sporova i troškove po službeniku)
     const rjesavateljKey = (spor.rjesavatelj || 'Neodređeno').trim();
     if (!rjesavateljiMap.has(rjesavateljKey)) {
-      rjesavateljiMap.set(rjesavateljKey, { ukupno: 0, uTijeku: 0, rijeseno: 0 });
+      rjesavateljiMap.set(rjesavateljKey, {
+        ukupno: 0,
+        uTijeku: 0,
+        rijeseno: 0,
+        odbijeno: 0,
+        uvazeno: 0,
+        obustavljeno: 0,
+        ostalo: 0,
+        troskoviEur: 0,
+      });
     }
     const rStat = rjesavateljiMap.get(rjesavateljKey)!;
     rStat.ukupno++;
     if (isCompleted) rStat.rijeseno++;
     else rStat.uTijeku++;
+    const rIshod = classifySporIshod(spor);
+    if (rIshod === 'odbijeno') rStat.odbijeno++;
+    else if (rIshod === 'uvazeno') rStat.uvazeno++;
+    else if (rIshod === 'obustavljeno') rStat.obustavljeno++;
+    else if (rIshod === 'ostalo') rStat.ostalo++;
+    rStat.troskoviEur += iznosEurZaPredmet;
   }
 
   // Sortiraj hitne rokove tako da najhitniji (ili istekli) budu na vrhu
@@ -449,12 +483,22 @@ export function calculateSporoviReportMetrics(sporovi: UpravniSpor[]): SporoviRe
     .sort((a, b) => b.ukupno - a.ukupno);
 
   const rjesavateljiList = Array.from(rjesavateljiMap.entries())
-    .map(([rjesavatelj, r]) => ({
-      rjesavatelj,
-      ukupno: r.ukupno,
-      uTijeku: r.uTijeku,
-      rijeseno: r.rijeseno,
-    }))
+    .map(([rjesavatelj, r]) => {
+      const poznati = r.odbijeno + r.uvazeno + r.obustavljeno;
+      return {
+        rjesavatelj,
+        ukupno: r.ukupno,
+        uTijeku: r.uTijeku,
+        rijeseno: r.rijeseno,
+        odbijeno: r.odbijeno,
+        uvazeno: r.uvazeno,
+        obustavljeno: r.obustavljeno,
+        ostalo: r.ostalo,
+        stopaUspjeha:
+          poznati > 0 ? Math.round(((r.odbijeno + r.obustavljeno) / poznati) * 100) : 0,
+        ukupnoTroskovaEur: Math.round(r.troskoviEur * 100) / 100,
+      };
+    })
     .sort((a, b) => b.ukupno - a.ukupno);
 
   return {

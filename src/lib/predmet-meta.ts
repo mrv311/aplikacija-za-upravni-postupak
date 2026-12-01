@@ -973,6 +973,11 @@ export interface PredmetExtendedMeta {
   nadlezni_postupak_datum_slanja?: string;
   nadlezni_postupak_datum_povratka?: string;
   nadlezni_postupak_napomena?: string;
+  // Povezani upravni spor i ishod presude (iz e-Komunikacije)
+  upravni_spor_broj?: string;
+  upravni_spor_sud?: string;
+  upravni_spor_ishod?: string;
+  upravni_spor_datum_presude?: string;
 }
 
 export function encodePredmetMetaUrl(meta: PredmetExtendedMeta): string {
@@ -1019,6 +1024,11 @@ export interface EnrichedPredmet {
   nadlezni_postupak_datum_slanja?: string;
   nadlezni_postupak_datum_povratka?: string;
   nadlezni_postupak_napomena?: string;
+  // Povezani upravni spor i ishod presude (iz e-Komunikacije)
+  upravni_spor_broj?: string;
+  upravni_spor_sud?: string;
+  upravni_spor_ishod?: string;
+  upravni_spor_datum_presude?: string;
 }
 
 export function enrichPredmetRow(row: any): EnrichedPredmet {
@@ -1083,6 +1093,10 @@ export function enrichPredmetRow(row: any): EnrichedPredmet {
     nadlezni_postupak_datum_slanja: meta.nadlezni_postupak_datum_slanja || '',
     nadlezni_postupak_datum_povratka: meta.nadlezni_postupak_datum_povratka || '',
     nadlezni_postupak_napomena: meta.nadlezni_postupak_napomena || '',
+    upravni_spor_broj: meta.upravni_spor_broj || '',
+    upravni_spor_sud: meta.upravni_spor_sud || '',
+    upravni_spor_ishod: meta.upravni_spor_ishod || '',
+    upravni_spor_datum_presude: meta.upravni_spor_datum_presude || '',
   };
 }
 

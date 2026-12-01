@@ -12,6 +12,9 @@ import {
   UserCheck,
   Stamp,
   Briefcase,
+  Scale,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   getInitials,
@@ -22,6 +25,9 @@ import {
   getSluzbeniciAction,
   saveSluzbeniciAction,
 } from '@/app/actions/predmetActions';
+import { getUpravniSporoviAction } from '@/app/actions/sporoviActions';
+import type { UpravniSpor } from '@/lib/upravni-sporovi';
+import { computeOfficialSporStats } from '@/lib/spor-matcher';
 
 interface SluzbeniciModalProps {
   isOpen: boolean;
@@ -37,6 +43,8 @@ export function SluzbeniciModal({
   onUpdated,
 }: SluzbeniciModalProps) {
   const [sluzbenici, setSluzbenici] = useState<Sluzbenik[]>([]);
+  const [sporovi, setSporovi] = useState<UpravniSpor[]>([]);
+  const [expandedSporId, setExpandedSporId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -54,9 +62,15 @@ export function SluzbeniciModal({
   useEffect(() => {
     if (!isOpen) return;
     setLoading(true);
-    getSluzbeniciAction()
-      .then((list) => {
+    Promise.all([
+      getSluzbeniciAction(),
+      getUpravniSporoviAction(false).catch(() => ({ success: false, sporovi: [] as UpravniSpor[] })),
+    ])
+      .then(([list, sporRes]) => {
         setSluzbenici(list);
+        if (sporRes.success && Array.isArray(sporRes.sporovi)) {
+          setSporovi(sporRes.sporovi);
+        }
       })
       .finally(() => setLoading(false));
   }, [isOpen]);
@@ -301,12 +315,15 @@ export function SluzbeniciModal({
                 {sluzbenici.map((s) => {
                   const isEditing = editingId === s.id;
                   const stats = getStatsForOfficial(s);
+                  const sporStats = computeOfficialSporStats(s.imePrezime, sporovi, s.inicijali);
+                  const isSporExpanded = expandedSporId === s.id;
 
                   return (
                     <div
                       key={s.id}
-                      className="p-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                      className="p-3.5 space-y-2.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                     >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
                       {isEditing ? (
                         <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                           <input
@@ -404,6 +421,91 @@ export function SluzbeniciModal({
                             </button>
                           </div>
                         </>
+                      )}
+                      </div>
+
+                      {/* Evidencija ishoda upravnih sporova (ZUS) za ovog službenika */}
+                      {!isEditing && sporStats.ukupno > 0 && (
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 font-semibold text-indigo-700 dark:text-indigo-300">
+                                <Scale className="w-3 h-3" />
+                                Sporovi ({sporStats.ukupno}):
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold">
+                                ✓ {sporStats.odbijeno} odbijeno
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold">
+                                ✗ {sporStats.uvazeno} poništeno
+                              </span>
+                              {sporStats.obustavljeno > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold">
+                                  {sporStats.obustavljeno} obust.
+                                </span>
+                              )}
+                              <span className="text-slate-500 dark:text-slate-400">
+                                • {sporStats.uTijeku} u tijeku
+                              </span>
+                              {(sporStats.odbijeno + sporStats.uvazeno + sporStats.obustavljeno) > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 font-bold">
+                                  {sporStats.stopaUspjeha}% uspjeh
+                                </span>
+                              )}
+                            </div>
+
+                            {sporStats.nedavnePresude.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setExpandedSporId(isSporExpanded ? null : s.id)}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                              >
+                                <span>{isSporExpanded ? 'Sakrij presude' : `Zadnje presude (${sporStats.nedavnePresude.length})`}</span>
+                                {isSporExpanded ? (
+                                  <ChevronUp className="w-3 h-3" />
+                                ) : (
+                                  <ChevronDown className="w-3 h-3" />
+                                )}
+                              </button>
+                            )}
+                          </div>
+
+                          {isSporExpanded && sporStats.nedavnePresude.length > 0 && (
+                            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-1.5 text-[11px]">
+                              {sporStats.nedavnePresude.map((pr) => (
+                                <div
+                                  key={pr.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-slate-200/60 dark:border-slate-700/60 last:border-0 last:pb-0"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="font-bold text-slate-800 dark:text-slate-100">
+                                      {pr.poslovniBroj}
+                                    </span>{' '}
+                                    <span className="text-slate-600 dark:text-slate-300">
+                                      — {pr.tuzitelj}
+                                    </span>
+                                    {pr.datumZapPresude && (
+                                      <span className="text-slate-400 ml-1">({pr.datumZapPresude})</span>
+                                    )}
+                                  </div>
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded font-semibold shrink-0 ${
+                                      pr.ishodBucket === 'odbijeno'
+                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                        : pr.ishodBucket === 'uvazeno'
+                                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                        : pr.ishodBucket === 'obustavljeno'
+                                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                                        : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                                    }`}
+                                  >
+                                    {pr.presudaTroskovi}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   );

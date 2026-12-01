@@ -74,6 +74,7 @@ export interface UpravniSpor {
 export const SPOROVI_OVERRIDES_PATH = path.join(process.cwd(), 'data', 'upravni-sporovi-overrides.json');
 
 export interface SporOverride {
+  oib?: string;
   aktUpIiPoPresudi?: string;
   odgovorNaTuzbu?: string;
   presudaTroskovi?: string;
@@ -378,6 +379,7 @@ export function applySporOverrides(spor: UpravniSpor, overrides: Record<string, 
 
   const updatedBase: UpravniSpor = {
     ...spor,
+    oib: ov.oib !== undefined ? ov.oib : spor.oib,
     aktUpIiPoPresudi: ov.aktUpIiPoPresudi !== undefined ? ov.aktUpIiPoPresudi : spor.aktUpIiPoPresudi,
     odgovorNaTuzbu: ov.odgovorNaTuzbu !== undefined ? ov.odgovorNaTuzbu : spor.odgovorNaTuzbu,
     presudaTroskovi: ov.presudaTroskovi !== undefined ? ov.presudaTroskovi : spor.presudaTroskovi,
@@ -553,8 +555,12 @@ export function parseTroskoviInfo(
   if (
     lower.includes('nema troškova') ||
     lower.includes('nema troskova') ||
+    lower.includes('nema dosuđenih troškova') ||
+    lower.includes('nema dosudenih troskova') ||
     lower.includes('bez troškova') ||
     lower.includes('odbijen zahtjev za troškove') ||
+    lower.includes('odbijen zahtjev tužitelja za troškove') ||
+    lower.includes('odbija se zahtjev za troškove') ||
     lower.includes('odbijeni troškovi') ||
     lower.includes('odbijen trošak')
   ) {

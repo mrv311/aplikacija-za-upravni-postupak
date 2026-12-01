@@ -23,6 +23,7 @@ export interface PovezanoDrugostupanjskoRjesenje {
   status: string; // 'arhiviran' | 'aktivan' | ...
   doneseno: boolean; // true ako je arhiviran ili ima datum_rjesavanja / ishod
   prvostupanjskaKlasa?: string; // npr. "UP/I-325-10/22-04/0005585"
+  sluzbenikIme?: string; // Službenik koji je obrađivao ZUP predmet
   matchRazlog: 'klasa_up_ii' | 'klasa_up_i' | 'oib' | 'stranka';
 }
 
@@ -237,6 +238,7 @@ function buildPovezanoFromPredmet(
     status: predmet.status || 'aktivan',
     doneseno,
     prvostupanjskaKlasa: details.prvostupanjskeKlase[0],
+    sluzbenikIme: meta.sluzbenik_ime || undefined,
     matchRazlog,
     rjesenjeTekst: details.rjesenjeTekst,
   };
