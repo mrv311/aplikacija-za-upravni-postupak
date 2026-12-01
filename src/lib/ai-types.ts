@@ -255,15 +255,15 @@ export const CASE_QUICK_ACTIONS: QuickActionTemplate[] = [
     iconName: 'shield',
     recommendedModel: 'pro',
     prompt:
-      'Provedi detaljnu i strogu pravnu reviziju (kontrolu kvalitete) izrađenog nacrta drugostupanjskog rješenja za ovaj predmet prije potpisivanja.\n\n' +
-      'Usporedi nacrt rješenja s cjelokupnim spisom (žalbom i prvostupanjskim rješenjem) i sastavi izvješće točno po ovim točkama:\n' +
-      '1. ODGOVOR NA SVE ŽALBENE NAVODE: Je li u obrazloženju argumentirano odgovoreno na svaki bitan navod žalitelja? (Upozori ako je ijedan prigovor ostao neobrađen jer to predstavlja bitnu povredu postupka koja vodi do poništenja na Visokom upravnom sudu).\n' +
-      '2. ZAKONITOST I MATERIJALNO PRAVO: Jesu li točno navedeni svi mjerodavni zakonski članci (čl. 116. ili 117. ili 114. ZUP-a, odredbe Zakona o financiranju vodnoga gospodarstva, Zakona o vodama ili OPZ-a)?\n' +
-      '3. USKLAĐENOST IZREKE I OBRAZLOŽENJA: Je li izreka (dispozitiv) jasna, izvršiva i u potpunosti korespondira s razlozima iznesenim u obrazloženju?\n' +
-      '4. UPUTA O PRAVNOM LIJEKU: Je li uputa o pravnom lijeku točna (upravni spor u roku od 30 dana)?\n' +
+      'Provedi završnu pravnu kontrolu (reviziju) izrađenog nacrta drugostupanjskog rješenja za ovaj predmet prije potpisivanja — poštujući već usvojeni pravni koncept obrazloženja (bez prekrajanja koncepta i bez kozmetičkih zamjerki!).\n\n' +
+      'Usporedi nacrt rješenja s cjelokupnim spisom (osobito provjeri naknadne dopune/izmjene savjetnika, brojke, datume, KLASU/URBROJ i odgovor na sve žalbene navode) i sastavi izvješće točno po ovim točkama:\n' +
+      '1. ODGOVOR NA SVE ŽALBENE NAVODE: Je li u obrazloženju suštinski odgovoreno na svaki bitan navod žalitelja? (Kao propust označi isključivo stvarno neobrađen prigovor koji može dovesti do poništenja u upravnom sporu).\n' +
+      '2. ZAKONITOST, MATERIJALNO PRAVO I DOPUNE SAVJETNIKA: Jesu li točno navedeni mjerodavni zakonski članci i jesu li eventualni naknadno dodani dijelovi u potpunosti usklađeni s ostatkom obrazloženja?\n' +
+      '3. USKLAĐENOST IZREKE, ČINJENICA I OBRAZLOŽENJA: Je li izreka (dispozitiv) jasna, izvršiva i usklađena s brojkama, datumima i obrazloženjem?\n' +
+      '4. UPUTA O PRAVNOM LIJEKU: Je li uputa o pravnom lijeku točna (mjesno nadležni upravni sud, rok 30 dana)?\n' +
       '5. ZAKLJUČNA OCJENA I PREPORUKA:\n' +
-      '   - 🟢 SPREMNO ZA POTPIS (ako je nacrt kompletan i zakonit)\n' +
-      '   - 🟡 POTREBNE KOREKCIJE (navedi konkretne preporuke što točno dopuniti u tekstu).',
+      '   - 🟢 SPREMNO ZA POTPIS (ako je nacrt zakonit i potpun — bez izmišljanja suvišnih korekcija!)\n' +
+      '   - 🟡 POTREBNA DORADA PRIJE POTPISA (samo ako postoji stvaran pravni/činjenični propust; navedi točno koju rečenicu dopuniti ili ispraviti).',
   },
   {
     id: 'analiza-spisa',

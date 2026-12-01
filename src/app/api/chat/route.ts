@@ -33,6 +33,7 @@ import {
   buildAuthenticAdvisorStructurePrompt,
   detectCompetentAdministrativeCourt,
 } from '@/lib/advisor-blueprint';
+import { extractAppealGroundsChecklist } from '@/lib/appeal-checklist';
 
 const VALID_SCOPES = new Set<PraksaFilterScope>(['sve', 'nuv', 'vd', 'sudska', 'upravna']);
 
@@ -225,27 +226,47 @@ ${formatPraksa(praksa)}
       .filter(Boolean)
       .join(' | ');
 
+    const isDraftOrObrazlozenjeRequest =
+      Boolean(draftConfig) ||
+      /(?:nacrt|sastavi|napi[šs]i|pripremi)[\s\S]{0,60}(?:rje[šs]enj|obrazlo[žz]enj|akt|zaklju[čc]k)|drugostupanjsk[a-zčćžšđ]+\s+rje[šs]enj/i.test(
+        queryText
+      );
+
+    let appealChecklistBlock = '';
+
     try {
       const semanticQuery = buildCaseRetrievalQuery(
         queryText,
         validDocs,
         combinedNotesWithDraft
       );
-      const ragRes = await searchKnowledge(semanticQuery, {
-        zakoniCount: 10,
-        praksaCount: 8,
-        extraTextForRefs: documentsContext.slice(0, 35000),
-        filterScope,
-        explicitKeywords: draftConfig?.customKeywords,
-        napomena: combinedNotesWithDraft,
-        casePodrucje,
-        zalbaText: zalbaDoc?.raw_text || '',
-        preferredIshod: mappedPreferredIshod,
-        preferAdvisorDecisions: true,
-      });
+      // Paralelno pokreni hibridni RAG i pripremni popis SVIH žalbenih navoda (0 dodatnog čekanja!)
+      const [ragRes, checklistRes] = await Promise.all([
+        searchKnowledge(semanticQuery, {
+          zakoniCount: 10,
+          praksaCount: 8,
+          extraTextForRefs: documentsContext.slice(0, 35000),
+          filterScope,
+          explicitKeywords: draftConfig?.customKeywords,
+          napomena: combinedNotesWithDraft,
+          casePodrucje,
+          zalbaText: zalbaDoc?.raw_text || '',
+          preferredIshod: mappedPreferredIshod,
+          preferAdvisorDecisions: true,
+        }),
+        isDraftOrObrazlozenjeRequest && validDocs.length > 0
+          ? extractAppealGroundsChecklist({
+              documentsContext,
+              zalbaText: zalbaDoc?.raw_text || '',
+              predmetMetaText,
+              uputeSavjetnika: combinedNotesWithDraft,
+            })
+          : Promise.resolve(null),
+      ]);
       zakoni = ragRes.zakoni;
       praksa = ragRes.praksa;
       extractedKeywords = ragRes.extractedKeywords;
+      appealChecklistBlock = checklistRes?.formattedBlock || '';
 
       // 1. Ako je savjetnik ručno odabrao konkretne odluke iz Baze prakse u Konfiguratoru nacrta,
       // dohvati njihov puni tekst (do 3 odluke).
@@ -325,6 +346,11 @@ DOKUMENTI U SPISU (CJELOVITI TEKST SVIH ISPRAVA):
 ${documentsContext}
 </spis>
 
+${
+  appealChecklistBlock
+    ? `\nOBVEZNA KONTROLNA LISTA SVIH ŽALBENIH NAVODA I PROCESNIH PITANJA (UNAPRIJED IZDVOJENA IZ SPISA — SVAKU POJEDINU STAVKU MORAŠ ARGUMENTIRANO OBRADITI U OBRAZLOŽENJU!):\n<obvezna_lista_zalbenih_navoda>\n${appealChecklistBlock}\n</obvezna_lista_zalbenih_navoda>\n`
+    : ''
+}
 MJERODAVNI ČLANCI ZAKONA I PODZAKONSKIH PROPISA IZ BAZE:
 <zakoni>
 ${formatZakoni(zakoni)}
@@ -348,8 +374,8 @@ PRAVILA RADA I UPRAVNOG STILA:
 3. STROGA ZUP TERMINOLOGIJA: Upravno tijelo donosi **rješenje** ili **zaključak** (nikada "presudu"). Pojam **presuda** rabi isključivo za odluke upravnih sudova / VUSRH.
 4. KADA KORISNIK TRAŽI ANALIZU ILI USPOREDBU S PRAKSOM: Piši pregledno koristeći Markdown podnaslove (\`###\`) i grafičke točke te za svaki žalbeni navod poveži odredbu iz <zakoni> i konkretno rješenje/presudu iz <praksa>.
 5. KADA KORISNIK TRAŽI NACRT RJEŠENJA (ILI KORISTI KONFIGURATOR NACRTA RJEŠENJA):
-   - Najprije u sebi provedi dvofaznu provjeru: identificiraj sve činjenice iz <spis> i taksativno mapiraj SVAKI pojedini žalbeni navod iz žalbe na članke u <zakoni> i pravna shvaćanja u <praksa> / <ogledno_rjesenje>, tako da NIJEDAN žalbeni prigovor ne ostane neobrađen.
-   - Zatim STROGO I BEZ IZNIMKE napiši cjelovito rješenje u višegodišnjoj autentičnoj strukturi ovog savjetnika navedenoj ispod i prema uzoru iz <ogledno_rjesenje> — kao ČISTI TEKST bez Markdown zvjezdica (**) i bez naslova s ljestvama (###), s doslovnim citatom žalbe u navodnim znakovima! Ne spominji interne XML oznake (\`<spis>\`, \`<zakoni>\`, \`<praksa>\`, \`<ogledno_rjesenje>\`).
+   - OBVEZA 100%-TNE OBRADE SVIH ŽALBENIH NAVODA: Ako je priložena <obvezna_lista_zalbenih_navoda>, u obrazloženju MORAŠ sustavno i argumentirano odgovoriti na SVAKU pojedinu numeriranu stavku s te liste (1., 2., 3., ... do zadnje — uključujući i podredne te procesne prigovore poput povrede čl. 51. ZUP-a, prijedloga za očevid, zastare, kamata, dostave ili troškova) uz pozivanje na <zakoni> i <praksa>, tako da u završnoj pravnoj reviziji ne ostane NIJEDAN propušten žalbeni navod!
+   - Zatim STROGO I BEZ IZNIMKE napiši cjelovito rješenje u višegodišnjoj autentičnoj strukturi ovog savjetnika navedenoj ispod i prema uzoru iz <ogledno_rjesenje> — kao ČISTI TEKST bez Markdown zvjezdica (**) i bez naslova s ljestvama (###), s doslovnim citatom žalbe u navodnim znakovima! Ne spominji interne XML oznake (\`<spis>\`, \`<zakoni>\`, \`<praksa>\`, \`<ogledno_rjesenje>\`, \`<obvezna_lista_zalbenih_navoda>\`).
 6. KADA KORISNIK TRAŽI DOSLOVNI CITAT ŽALBE (UNUTAR NACRTA ILI ZASEBNO):
    - Prepiši cjelovitu žalbu točno od prve do zadnje rečenice u STROGOM redoslijedu poglavlja i odlomaka kako ju je žalitelj napisao (I., II., III. / Ad 1.), Ad 2.) / 1., 2.), bez ikakvog premještanja poglavlja, spajanja nesusjednih odlomaka ili izmjena formulacija. Izostavi samo uredsko zaglavlje/memorandum na vrhu, pisarničke pečate/bar-kodove i brojeve stranica kako bi korisnik taj blok mogao izravno zalijepiti (copy-paste) u drugostupanjsko rješenje.
 

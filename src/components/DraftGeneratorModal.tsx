@@ -143,7 +143,7 @@ export function DraftGeneratorModal({
 
   const [uputeSavjetnika, setUputeSavjetnika] = useState('');
   const [citirajCijeluZalbu, setCitirajCijeluZalbu] = useState(true); // default true: prema običaju savjetnika
-  const [modelPreference, setModelPreference] = useState<'flash' | 'pro'>('flash');
+  const [modelPreference, setModelPreference] = useState<'flash' | 'pro'>('pro');
   const [docsCount, setDocsCount] = useState(0);
 
   // Rezultat

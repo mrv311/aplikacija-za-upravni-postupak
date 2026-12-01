@@ -29,6 +29,7 @@ import {
   buildAuthenticAdvisorStructurePrompt,
   detectCompetentAdministrativeCourt,
 } from '@/lib/advisor-blueprint';
+import { extractAppealGroundsChecklist } from '@/lib/appeal-checklist';
 import { saveDraftToSpis, getPredmetChatHistory } from '@/app/actions/chatActions';
 import { updatePredmetFaza } from '@/app/actions/predmetActions';
 import {
@@ -461,7 +462,7 @@ export async function generateLegalDraft(payload: GenerateDraftPayload): Promise
     manualReferenceActs = [],
     customKeywords = [],
     uputeSavjetnika = '',
-    modelPreference = 'flash',
+    modelPreference = 'pro',
     citirajCijeluZalbu = true,
   } = payload;
 
@@ -514,16 +515,16 @@ export async function generateLegalDraft(payload: GenerateDraftPayload): Promise
 
     const ostaliDokumenti = zalbaDoc ? docs.filter((d) => d.id !== zalbaDoc.id) : docs;
     const spisSummary = ostaliDokumenti
-      .map((d) => `[${d.tip_dokumenta}]:\n${normalizeExtractedLegalText(d.raw_text || '').slice(0, 7000)}`)
+      .map((d) => `[${d.tip_dokumenta}]:\n${normalizeExtractedLegalText(d.raw_text || '').slice(0, 15000)}`)
       .join('\n\n')
-      .slice(0, 18000);
+      .slice(0, 42000);
 
     const ishodConfig = ISHOD_OPIS[ishod] || ISHOD_OPIS.odbijanje;
     const combinedNotes = [predmet.napomena, predmet.uputa_voditelja, uputeSavjetnika]
       .filter(Boolean)
       .join('\n');
 
-    // Dohvati mjerodavne članke zakona (uključujući članke citirane u spisu i u odabranim oglednim rješenjima!)
+    // Dohvati mjerodavne članke zakona, relevantnu praksu i pripremni popis SVIH žalbenih navoda paralelno
     const extraRefsCorpus = [
       puniTekstZalbe,
       spisSummary,
@@ -538,18 +539,33 @@ export async function generateLegalDraft(payload: GenerateDraftPayload): Promise
       combinedNotes
     );
 
-    const { zakoni } = await searchKnowledge(zakoniSemanticQuery, {
-      filterScope: 'sve',
-      zakoniCount: 10,
-      praksaCount: 0,
-      extraTextForRefs: extraRefsCorpus,
-      explicitKeywords: customKeywords,
-      napomena: combinedNotes,
-      casePodrucje: predmet.podrucje,
-      zalbaText: puniTekstZalbe,
-    });
+    const fullDocumentsForChecklist = docs
+      .map((d) => `[${d.tip_dokumenta}]:\n${d.raw_text || ''}`)
+      .join('\n\n');
+
+    const [{ zakoni, praksa: ragPraksa }, checklistRes] = await Promise.all([
+      searchKnowledge(zakoniSemanticQuery, {
+        filterScope: 'sve',
+        zakoniCount: 10,
+        praksaCount: 6,
+        extraTextForRefs: extraRefsCorpus,
+        explicitKeywords: customKeywords,
+        napomena: combinedNotes,
+        casePodrucje: predmet.podrucje,
+        zalbaText: puniTekstZalbe,
+        preferAdvisorDecisions: true,
+      }),
+      extractAppealGroundsChecklist({
+        documentsContext: fullDocumentsForChecklist,
+        zalbaText: puniTekstZalbe,
+        predmetMetaText: `KLASA: ${predmet.klasa} | STRANKA: ${predmet.stranka} | PODRUČJE: ${predmet.podrucje}`,
+        uputeSavjetnika: combinedNotes,
+      }),
+    ]);
 
     const zakoniTekst = formatZakoni(zakoni);
+    const praksaTekst = formatPraksa(ragPraksa);
+    const appealChecklistBlock = checklistRes?.formattedBlock || '';
 
     // Prepoznaj mjesno nadležni Upravni sud prema adresi u spisu
     const nadlezniSudHint = detectCompetentAdministrativeCourt(
@@ -604,6 +620,8 @@ FORMAT I IZGLED:
 - KRITIČNO PRAVILO ZA FORMATIRANJE I REDOSLIJED CITIRANE ŽALBE:
   1) Citirani tekst žalbe u obrazloženju MORA TEĆI U NORMALNIM, POVEZANIM ODLOMCIMA I REČENICAMA (s praznim retkom između odlomaka i poglavlja). Nikada ne stavljaj svaku pojedinu riječ u zaseban redak.
   2) STROGO ČUVAJ IZVORNI REDOSLIJED POGLAVLJA I ODLOMAKA ŽALBE (npr. I. -> II. -> III. ili Ad 1.) -> Ad 2.) -> Ad 3.) od prve do zadnje rečenice žalbe) — NIKADA ne premještaj poglavlja, ne mijenjaj redoslijed argumenata i ne miješaj sažetak iz popratnog dopisa Hrvatskih voda u citat same žalbe!
+- OBVEZA 100%-TNE OBRADE SVIH ŽALBENIH NAVODA:
+  Ako je u korisničkom upitu priložena OBVEZNA KONTROLNA LISTA SVIH ŽALBENIH NAVODA, u obrazloženju MORAŠ argumentirano odgovoriti na SVAKU pojedinu stavku s te liste (uključujući i podredne te procesne prigovore), tako da u završnoj reviziji ne ostane nijedan neobrađen žalbeni navod!
 
 ${authenticBlueprintBlock}`;
 
@@ -627,9 +645,16 @@ ${
 }
 OSTALI DOKUMENTI IZ SPISA (Rješenje Hrvatskih voda I. stupnja, popratni dopis, dostavnica, kompletni spis):
 ${spisSummary || 'Nema ostalih učitanih dokumenata spisa.'}
-
+${
+  appealChecklistBlock
+    ? `\nOBVEZNA KONTROLNA LISTA SVIH ŽALBENIH NAVODA I PROCESNIH PITANJA (SVAKU STAVKU MORAŠ OBRADITI U OBRAZLOŽENJU):\n${appealChecklistBlock}\n`
+    : ''
+}
 MJERODAVNI ČLANCI ZAKONA I UREDBI IZ BAZE:
 ${zakoniTekst}
+
+RELEVANTNA UPRAVNA I SUDSKA PRAKSA IZ BAZE:
+${praksaTekst}
 
 OGLEDNA RJEŠENJA I PRAKSA OVOG SAVJETNIKA IZ BAZE PRAKSE (KORISTI KAO IZRAVNI UZOR ZA STRUKTURU, LOGIKU I PRAVNU ARGUMENTACIJU):
 ${referenceBlueprints || 'Primijeni gornju autentičnu višegodišnju strukturu savjetnika.'}
@@ -1027,6 +1052,9 @@ KRITIČNA PRAVILA ZA RAZUMIJEVANJE KONTEKSTA I KRONOLOGIJE PREDMETA:
    - Ako nacrt rješenja u svom tekstu citira aktivnu žalbu (pod navodnicima „...“) i identificira pobijano prvostupanjsko rješenje u izreci i prvom odlomku obrazloženja, a u spisu postoji više dokumenata iz različitih faza postupka, tvoja je dužnost pažljivo rekonstruirati kronologiju i provjeravati nacrt u odnosu na AKTIVNU žalbu i AKTIVNO pobijano rješenje (uz uvažavanje ranijih ukidnih uputa drugostupanjskog tijela ili suda).
 3. POŠTIVANJE AUTENTIČNOG STILA SAVJETNIKA:
    - Savjetnik piše rješenja bez memoranduma na vrhu (jer ga dodaje uredski sustav), bez numeriranih podnaslova u obrazloženju, s doslovnim citatom žalbe u navodnim znakovima. To je ISPRAVAN službeni format — nikada to ne proglašavaj nedostatkom!
+4. ZAVRŠNA KONTROLA BEZ PREKRAJANJA KONCEPTA OBRAZLOŽENJA:
+   - Tvoja uloga u ovoj fazi je ZAVRŠNA KONTROLA kvalitete (provjera onoga što je savjetnik eventualno naknadno dodao/izmijenio, točnosti brojki/datuma/KLASE/URBROJA/članaka/suda te provjera je li koji bitan žalbeni navod ostao potpuno bez odgovora).
+   - NE mijenjaj cjelokupni pravni koncept obrazloženja i NE izmišljaj kozmetičke ili stilske primjedbe ako je pravna argumentacija već zakonita, jasna i pokriva sve žalbene navode! Ako je neki žalbeni navod već suštinski obrađen (makar sažeto ili povezano s drugim prigovorom), označi ga kao **[OBRAĐENO]** — kao **[PROPUŠTENO / NEDOREČENO]** označi isključivo stvaran pravni propust koji bi mogao dovesti do poništenja u upravnom sporu.
 
 ${authenticStructurePrompt}
 
