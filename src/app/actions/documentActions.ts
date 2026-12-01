@@ -3,12 +3,12 @@
 import { supabaseServer } from '@/lib/supabase-server';
 import { supabase as supabaseClient } from '@/lib/supabase';
 import { revalidatePath } from 'next/cache';
-import pdfParse from 'pdf-parse';
 import mammoth from 'mammoth';
 // @ts-ignore
 import WordExtractor from 'word-extractor';
 import { google } from '@/lib/google';
 import { generateText, embed } from 'ai';
+import { extractVisualOrderedPdfText } from '@/lib/pdf-extractor';
 import {
   META_DOC_TYPE,
   encodeDocLabel,
@@ -35,6 +35,8 @@ const wordExtractor = new ExtractorClass();
 
 const OCR_SYSTEM_PROMPT = `Ti si precizni pravni OCR sustav za hrvatske upravne spise i skenirane dokumente.
 Tvoj zadatak je vjerno i u potpunosti prepisati sav tekst sa skeniranog dokumenta ili slike:
+- STROGO POŠTUJ VIZUALNI REDOSLIJED STRANICA, POGLAVLJA I ODLOMAKA: čitaj svaku stranicu točno odozgo prema dolje i s lijeva na desno (stranica 1, zatim stranica 2, ...). NIKADA ne preskači, ne spajaj i ne premještaj poglavlja (npr. I., II., III., Ad 1.), Ad 2.), 1., 2.) niti odlomke žalbe.
+- Zadrži prazan redak između pojedinih odlomaka i poglavlja. Ako je ista stranica greškom skenirana dvaput zaredom, prepiši je samo jednom.
 - Posebnu pozornost obrati na PRIJAMNI ŠTAMBILJ (pečat zaprimanja pisarnice Ministarstva ili prvostupanjskog tijela), zaglavlje, KLASU, URBROJ, datume donošenja, datume na prijamnom štambilju i dostavnici, iznose (EUR, m², m³), članke propisa te potpisnike.
 - Ako se na dokumentu nalazi prijamni štambilj / pečat zaprimanja ili rukopisni datum primitka/dostave, obavezno ga istakni i prepiši s oznakom npr. [Prijamni štambilj / zaprimljeno: ...].
 - Ne dodaj svoje komentare ni objašnjenja — vrati isključivo pročitani tekst dokumenta.`;
@@ -72,10 +74,10 @@ export async function parseFileBufferWithOcrFallback(
   if (!forceDeepOcr && !isImage) {
     if (ext === 'pdf' || mimeType === 'application/pdf') {
       try {
-        const pdfData = await pdfParse(buffer);
+        const pdfData = await extractVisualOrderedPdfText(buffer);
         rawText = pdfData.text || '';
       } catch (e) {
-        console.warn('pdf-parse fallback na Gemini OCR:', e);
+        console.warn('extractVisualOrderedPdfText fallback na Gemini OCR:', e);
       }
     } else if (ext === 'docx') {
       try {
@@ -562,6 +564,71 @@ export async function rerunDeepOcr(docId: string, predmetId: string) {
     return { success: true, rawText, tip_dokumenta: updatedLabel };
   } catch (err: any) {
     return { error: err.message || 'Greška pri ponovnom OCR čitanju.' };
+  }
+}
+
+/**
+ * Brzo ponovno čitanje već učitanog PDF-a u točnom vizualnom redoslijedu stranica i poglavlja
+ * (bez sporog AI OCR-a — ispravlja izmiješane odlomke iz skeniranih PDF-ova s ugrađenim OCR slojem).
+ */
+export async function reextractPdfVisualOrder(docId: string, predmetId: string) {
+  if (!docId) return { error: 'Nedostaje ID dokumenta.' };
+
+  try {
+    const { data: doc, error: fetchErr } = await db
+      .from('dokumenti')
+      .select('id, tip_dokumenta, storage_url')
+      .eq('id', docId)
+      .single();
+
+    if (fetchErr || !doc || !doc.storage_url || !doc.storage_url.startsWith('http')) {
+      return { error: 'Izvorna PDF datoteka nije dostupna u pohrani.' };
+    }
+
+    const prevMeta = decodeDocLabel(doc.tip_dokumenta);
+    const response = await fetch(doc.storage_url);
+    if (!response.ok) {
+      return { error: 'Nije moguće preuzeti izvornu PDF datoteku iz pohrane.' };
+    }
+
+    const buffer = Buffer.from(await response.arrayBuffer());
+    const fileName = prevMeta.izvorniNaziv || doc.storage_url.split('/').pop() || 'dokument.pdf';
+    const contentType = response.headers.get('content-type') || 'application/pdf';
+
+    const { rawText, izvorTeksta } = await parseFileBufferWithOcrFallback(
+      buffer,
+      fileName,
+      contentType,
+      false
+    );
+
+    if (!rawText || rawText.trim().length < 20) {
+      return { error: 'Nije bilo moguće izdvojiti tekst iz PDF datoteke. Pokušajte „Ponovi AI OCR“.' };
+    }
+
+    const updatedLabel = encodeDocLabel({
+      vrsta: prevMeta.vrsta,
+      izvorniNaziv: prevMeta.izvorniNaziv,
+      izvorTeksta,
+      velicinaPrikaz: prevMeta.velicinaPrikaz,
+    });
+
+    const { error: updErr } = await db
+      .from('dokumenti')
+      .update({
+        raw_text: rawText,
+        tip_dokumenta: updatedLabel,
+      })
+      .eq('id', docId);
+
+    if (updErr) {
+      return { error: `Greška pri spremanju ispravljenog teksta: ${updErr.message}` };
+    }
+
+    revalidatePath(`/predmeti/${predmetId}`);
+    return { success: true, rawText, tip_dokumenta: updatedLabel };
+  } catch (err: any) {
+    return { error: err.message || 'Greška pri ponovnom čitanju redoslijeda PDF-a.' };
   }
 }
 

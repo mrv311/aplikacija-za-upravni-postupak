@@ -2,8 +2,8 @@
 
 import fs from 'fs';
 import path from 'path';
-import pdf from 'pdf-parse';
 import mammoth from 'mammoth';
+import { extractVisualOrderedPdfText } from '@/lib/pdf-extractor';
 // @ts-ignore
 import WordExtractor from 'word-extractor';
 import { GoogleGenerativeAI } from '@google/generative-ai';
@@ -72,11 +72,11 @@ async function extractTextFromAnyDocumentBuffer(
     let pageCount: number | undefined = undefined;
 
     try {
-      const parsed = await pdf(buffer);
+      const parsed = await extractVisualOrderedPdfText(buffer);
       fastText = (parsed.text || '').trim();
       pageCount = parsed.numpages;
     } catch (pdfErr) {
-      console.warn('pdf-parse nije uspio (vjerojatno sken):', pdfErr);
+      console.warn('extractVisualOrderedPdfText nije uspio (vjerojatno sken):', pdfErr);
     }
 
     // Ako PDF ima ugrađen tekstualni sloj, vrati ga odmah

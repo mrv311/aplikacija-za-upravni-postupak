@@ -118,10 +118,14 @@ O b r a z l o ž e n j e
 - Odlomak 3 (Navodi žalbe):
 ${
   citirajCijeluZalbu
-    ? `  STALNO PRAVILO SAVJETNIKA — DOSLOVNO CITIRANJE CJELOKUPNE ŽALBE:
+    ? `  STALNO PRAVILO SAVJETNIKA — DOSLOVNO CITIRANJE CJELOKUPNE ŽALBE (SPREMNO ZA COPY-PASTE BEZ PREPRAVLJANJA):
   Mora započeti rečenicom:
   "U žalbi žalitelj navodi sljedeće:" (ili "U žalbi žaliteljica navodi sljedeće:")
-  a zatim u novom retku pod hrvatskim navodnim znakovima „...“ doslovno, u cijelosti i od riječi do riječi navesti izvorni tekst žalbe u normalnim, povezanim i tečnim rečenicama i odlomcima (NIKADA ne stavljati svaku riječ u zaseban red!).`
+  a zatim u novom retku pod hrvatskim navodnim znakovima „...“ doslovno, u cijelosti i od riječi do riječi prenijeti izvorni tekst žalbe uz OBVEZNO POŠTIVANJE OVIH 4 PRAVILA:
+  1) STROGI REDOSLIJED POGLAVLJA I ODLOMAKA: Tekst žalbe prepiši ISKLJUČIVO točnim redoslijedom kako ga je žalitelj napisao od početka do kraja (npr. uvod žalbe → I. → II. → III. → prijedlog, odnosno Ad 1.) → Ad 2.) → Ad 3.) → Ad 4.) ili 1. → 2. → 3.). STROGO JE ZABRANJENO premještati poglavlja, spajati nesusjedne odlomke, mijenjati redoslijed argumenata ili preskakati točke!
+  2) BEZ PREPRIČAVANJA I BEZ DODAVANJA: Prenesi točne rečenice i oznake poglavlja žalitelja (I., II., Ad 1., Dokaz:, prijedlog...) bez preoblikovanja, u tečnim povezanim rečenicama i s praznim retkom između odlomaka/poglavlja (NIKADA ne stavljaj svaku riječ u zaseban red!).
+  3) SAMO IZVORNA ŽALBA (NE SAŽETAK IZ POPRATNOG DOPISA): Ako je učitan "Kompletni spis", u njemu pronađi samu cjelovitu ŽALBU koju je potpisao žalitelj/punomoćnik i citiraj ISKLJUČIVO nju (nikada ne miješaj sažetak žalbe iz popratnog dopisa Hrvatskih voda ili obrazloženje prvostupanjskog rješenja u citat žalbe!).
+  4) ČIŠĆENJE TEHNIČKOG ŠUMA SKENA: Iz citata izostavi samo uredsko zaglavlje/memorandum s adresama na vrhu prve stranice, pisarničke bar-kodove, prijamne štambilje, brojeve stranica i eventualno dvostruko skeniranu identičnu stranicu. Ispravi samo očite jednokratne OCR tipfelere u slovu/broju (npr. "016:" -> "OIB:", "UP/l-" -> "UP/I-").`
     : `  "U žalbi žalitelj u bitnome navodi da [vjerno i detaljno prenijeti sve žalbene razloge i prijedlog žalitelja]."`
 }
 

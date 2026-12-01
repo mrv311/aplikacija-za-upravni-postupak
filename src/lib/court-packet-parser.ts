@@ -1,4 +1,4 @@
-import pdf from 'pdf-parse';
+import { extractVisualOrderedPdfText } from '@/lib/pdf-extractor';
 import { google } from '@/lib/google';
 import { generateText } from 'ai';
 import { calculateZupRok, type ZupRokResult } from '@/lib/rok-kalkulator';
@@ -412,7 +412,7 @@ export async function parseCourtPacket(files: FileInput[]): Promise<ExtractedCou
     const nameLower = f.name.toLowerCase();
     try {
       if (nameLower.endsWith('.pdf')) {
-        const parsed = await pdf(f.buffer);
+        const parsed = await extractVisualOrderedPdfText(f.buffer);
         text = parsed.text || '';
       } else {
         text = f.buffer.toString('utf-8');

@@ -188,7 +188,13 @@ ${formatPraksa(praksa)}
     let documentsContext = '';
     if (validDocs.length > 0) {
       documentsContext = validDocs
-        .map((doc: any, idx: number) => `=== DOKUMENT ${idx + 1}: ${doc.tip_dokumenta} ===\n${doc.raw_text}\n`)
+        .map((doc: any, idx: number) => {
+          const isZalba = zalbaDoc && doc.id === zalbaDoc.id;
+          const headerTag = isZalba
+            ? `=== DOKUMENT ${idx + 1} [IZVORNA ŽALBA ZA DOSLOVNO CITIRANJE]: ${doc.tip_dokumenta} ===`
+            : `=== DOKUMENT ${idx + 1}: ${doc.tip_dokumenta} ===`;
+          return `${headerTag}\n${doc.raw_text}\n`;
+        })
         .join('\n');
     } else {
       documentsContext = 'U ovom predmetu još nema učitanih dokumenata s čitljivim tekstom.';
@@ -344,6 +350,8 @@ PRAVILA RADA I UPRAVNOG STILA:
 5. KADA KORISNIK TRAŽI NACRT RJEŠENJA (ILI KORISTI KONFIGURATOR NACRTA RJEŠENJA):
    - Najprije u sebi provedi dvofaznu provjeru: identificiraj sve činjenice iz <spis> i taksativno mapiraj SVAKI pojedini žalbeni navod iz žalbe na članke u <zakoni> i pravna shvaćanja u <praksa> / <ogledno_rjesenje>, tako da NIJEDAN žalbeni prigovor ne ostane neobrađen.
    - Zatim STROGO I BEZ IZNIMKE napiši cjelovito rješenje u višegodišnjoj autentičnoj strukturi ovog savjetnika navedenoj ispod i prema uzoru iz <ogledno_rjesenje> — kao ČISTI TEKST bez Markdown zvjezdica (**) i bez naslova s ljestvama (###), s doslovnim citatom žalbe u navodnim znakovima! Ne spominji interne XML oznake (\`<spis>\`, \`<zakoni>\`, \`<praksa>\`, \`<ogledno_rjesenje>\`).
+6. KADA KORISNIK TRAŽI DOSLOVNI CITAT ŽALBE (UNUTAR NACRTA ILI ZASEBNO):
+   - Prepiši cjelovitu žalbu točno od prve do zadnje rečenice u STROGOM redoslijedu poglavlja i odlomaka kako ju je žalitelj napisao (I., II., III. / Ad 1.), Ad 2.) / 1., 2.), bez ikakvog premještanja poglavlja, spajanja nesusjednih odlomaka ili izmjena formulacija. Izostavi samo uredsko zaglavlje/memorandum na vrhu, pisarničke pečate/bar-kodove i brojeve stranica kako bi korisnik taj blok mogao izravno zalijepiti (copy-paste) u drugostupanjsko rješenje.
 
 ${authenticStructurePrompt}`;
 

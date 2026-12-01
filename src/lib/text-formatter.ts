@@ -2,30 +2,59 @@ export function normalizeExtractedLegalText(raw: string): string {
   if (!raw) return '';
 
   // 1. Spoji riječi prekinute crticom na kraju retka (npr. "obve-\nza" -> "obveza")
-  let text = raw.replace(/(\b[a-zA-ZčćžšđČĆŽŠĐ]+)-\s*\r?\n\s*([a-zA-ZčćžšđČĆŽŠĐ]+\b)/g, '$1$2');
+  const text = raw.replace(
+    /([a-zA-ZčćžšđČĆŽŠĐ]+)-\s*\r?\n\s*([a-zčćžšđ]+)/g,
+    '$1$2'
+  );
 
   const rawLines = text.split(/\r?\n/).map((l) => l.trim());
+
+  // Provjeri ima li dokument već jasnu strukturu praznih redaka između odlomaka
+  // (npr. iz vizualnog PDF parsera ili Worda). Ako ima, poštuj te stvarne granice odlomaka
+  // i nemoj umjetno razbijati svaku rečenicu unutar istog odlomka u zaseban odlomak.
+  const nonEmptyCount = rawLines.filter((l) => l.length > 0).length;
+  const blankLineCount = rawLines.filter((l) => l.length === 0).length;
+  const hasExplicitParagraphBreaks = nonEmptyCount > 8 && blankLineCount >= Math.max(2, nonEmptyCount * 0.06);
 
   const paragraphs: string[] = [];
   let currentWords: string[] = [];
 
-  const isHeadingOrBreak = (line: string): boolean => {
+  const isHeadingOrBreak = (line: string, prevLine?: string): boolean => {
     if (!line) return false;
-    // Rimske ili arapske točke na početku: "I.", "II.", "1.", "2."
-    if (/^([IVXLCDM]+|[0-9]{1,2})\.\s+/i.test(line)) return true;
-    // Oznake akta i zaglavlja
-    if (/^(KLASA|URBROJ|REPUBLIKA|HRVATSKE|MINISTARSTVO|ŽALB[AU]|RJEŠENJE|ODLUKA|PREDMET:)/i.test(line)) return true;
+    // Izbjegni lažni prekid kada redak počinje brojem iz prijeloma rečenice (npr. "članka\n2. ovoga Zakona" ili "1.\ngodine")
+    const prevEndsMidCitation = Boolean(
+      prevLine && /(?:članka|čl\.|stavka|st\.|točke|toč\.|članak|od|dana|broj|br\.)$/i.test(prevLine)
+    );
+    // Rimske točke na početku: "I.", "II.", "III."
+    if (/^[IVXLCDM]{1,5}\.\s+[A-ZČĆŽŠĐ„"'(0-9]/.test(line)) return true;
+    // Arapske točke / podtočke: "1.", "2.", "1)", "a)" — samo ako nije nastavak citata članka/datuma
+    if (!prevEndsMidCitation && /^(?:[0-9]{1,2}[.)]|[a-zčćžšđ]\))\s+/.test(line)) {
+      if (!/^[0-9]{1,2}\.\s+(?:ovoga|ovog|istoga|istog|stavk|točk|godin|zakon|uredb|pravilnik)/i.test(line)) {
+        return true;
+      }
+    }
+    // Odvjetničke oznake poglavlja: "Ad 1.)", "Ad 2.)", "Ad I."
+    if (/^Ad\s+(?:[0-9]{1,2}|[IVXLCDM]{1,5})\.?\)?\s*/i.test(line)) return true;
+    // Oznake akta, zaglavlja i dokaznih prijedloga
+    if (
+      /^(KLASA|URBROJ|REPUBLIKA|HRVATSKE|MINISTARSTVO|ŽALB[AU]\b|R\s*J\s*E\s*Š\s*E\s*N\s*J\s*E|O\s*B\s*R\s*A\s*Z\s*L\s*O\s*Ž\s*E\s*N\s*J\s*E|ODLUKA|PREDMET:|DOKAZ:|DOKAZI:|PRIJEDLOG:|ZAKLJUČAK|UPUTA O PRAVNOM LIJEKU|DOSTAVITI:)/i.test(
+        line
+      )
+    ) {
+      return true;
+    }
     // Znakovi nabrajanja (crtica ili točka)
-    if (/^[-–•*]\s+/.test(line)) return true;
+    if (/^[-–—•*]\s+/.test(line)) return true;
     return false;
   };
 
   const endsWithSentenceTerminal = (line: string): boolean => {
     if (!line) return false;
-    // Završava točkom, upitnikom ili uskličnikom (ali ne skraćenica)
     if (!/[.!?]$/.test(line)) return false;
-    // Provjeri uobičajene pravne skraćenice
-    const isAbbr = /\b(god|br|st|čl|dr|tzv|k\.o|zk\.ul|npr|itd|sl|str|ing|dipl|iur|odv)\.$/i.test(line);
+    const isAbbr =
+      /\b(god|br|st|čl|dr|tzv|k\.o|zk\.ul|k\.č|z\.k|npr|itd|sl|str|ing|dipl|iur|odv|mr|sc|prof|d\.o\.o|d\.d|j\.d\.o\.o|t\.d)\.$/i.test(
+        line
+      );
     return !isAbbr;
   };
 
@@ -40,21 +69,24 @@ export function normalizeExtractedLegalText(raw: string): string {
       continue;
     }
 
-    // Ako linija izgleda kao novi naslov/točka, zatvori prethodni odlomak
-    if (isHeadingOrBreak(line) && currentWords.length > 0) {
+    // Ako linija izgleda kao novi naslov/poglavlje/točka, zatvori prethodni odlomak
+    const prevLine = currentWords.length > 0 ? currentWords[currentWords.length - 1] : undefined;
+    if (isHeadingOrBreak(line, prevLine) && currentWords.length > 0) {
       paragraphs.push(currentWords.join(' '));
       currentWords = [];
     }
 
     currentWords.push(line);
 
-    // Ako linija završava rečeničnim znakom i nakupljeno je barem 4 riječi (ili linija ima preko 40 znakova)
-    if (endsWithSentenceTerminal(line) && (currentWords.length >= 4 || line.length > 40)) {
+    // Heuristički prijelom odlomka na kraju rečenice koristi SAMO kada dokument nema
+    // ugrađene prazne retke (npr. rascjepkani OCR bez razmaka između odlomaka)
+    if (
+      !hasExplicitParagraphBreaks &&
+      endsWithSentenceTerminal(line) &&
+      (currentWords.length >= 4 || line.length > 40)
+    ) {
       const nextLine = rawLines[i + 1];
-      // Ako sljedeća linija ne postoji, ili počinje velikim slovom/brojem/zagradom, ili je prazna
-      if (!nextLine || isHeadingOrBreak(nextLine) || /^[A-ZČĆŽŠĐ0-9„"'(]/.test(nextLine)) {
-        // Ako je sljedeća linija kratka pojedinačna riječ, možda je još uvijek ista rečenica samo bez točke?
-        // Ali ako trenutna linija završava točkom i nije skraćenica, to je legitiman kraj rečenice/odlomka
+      if (!nextLine || isHeadingOrBreak(nextLine, line) || /^[A-ZČĆŽŠĐ0-9„"'(]/.test(nextLine)) {
         paragraphs.push(currentWords.join(' '));
         currentWords = [];
       }
@@ -65,7 +97,6 @@ export function normalizeExtractedLegalText(raw: string): string {
     paragraphs.push(currentWords.join(' '));
   }
 
-  // 2. Počisti višestruke razmake unutar svakog odlomka
   return paragraphs
     .map((p) => p.replace(/[ \t]+/g, ' ').trim())
     .filter((p) => p.length > 0)
@@ -74,26 +105,29 @@ export function normalizeExtractedLegalText(raw: string): string {
 
 /**
  * Čisti generirani nacrt akta od neželjenih prijeloma redaka unutar navodnika žalbe
- * ili usred rečenica koje su nastale preslikavanjem PDF/OCR formata.
+ * ili usred rečenica koje su nastale preslikavanjem PDF/OCR formata,
+ * pritom čuvajući stvarne prijelome poglavlja i odlomaka žalbe.
  */
 export function cleanDraftActFormatting(draft: string): string {
   if (!draft) return '';
 
   let text = draft;
 
-  // 1. Očisti navodnike žalbe „...“ ako sadrže rascjepkane linije od po jedne riječi
+  // 1. Očisti navodnike žalbe „...“ SAMO ako sadrže rascjepkane linije od po nekoliko riječi
   text = text.replace(/„([^“]+)“/g, (match, inner) => {
     const lines = inner.split(/\r?\n/).filter((l: string) => l.trim().length > 0);
     const avgLen = lines.length > 0 ? inner.length / lines.length : 100;
-    // Ako ima više od 3 retka i prosječna duljina retka je manja od 45 znakova
-    if (lines.length > 2 && avgLen < 45) {
-      return `„\n${normalizeExtractedLegalText(inner)}\n“`;
+    if (lines.length > 3 && avgLen < 42) {
+      return `„${normalizeExtractedLegalText(inner)}“`;
     }
     return match;
   });
 
-  // 2. Ako igdje u tekstu postoje pojedinačne riječi u zasebnim redovima usred rečenice
-  text = text.replace(/(\b[^\n.!?:\r\n]{1,30})\r?\n([a-zčćžšđ0-9„"'])/gi, '$1 $2');
+  // 2. Spoji pojedinačne prekinute riječi usred rečenice (ali NIKADA ne spajaj prazne retke \n\n ni nove točke/poglavlja)
+  text = text.replace(
+    /([^\n.!?:;„"»\r\n]{1,35})\r?\n(?![\r\n])(?!(?:[IVXLCDM]{1,5}\.|[0-9]{1,2}[.)]|Ad\s+|Dokaz:|[-–—•*]\s))([a-zčćžšđ])/g,
+    '$1 $2'
+  );
 
   return text;
 }

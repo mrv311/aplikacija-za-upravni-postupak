@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import mammoth from 'mammoth';
 import * as cheerio from 'cheerio';
-import pdfParse from 'pdf-parse';
+import { extractVisualOrderedPdfText } from '@/lib/pdf-extractor';
 import * as XLSX from 'xlsx';
 // @ts-ignore
 import WordExtractor from 'word-extractor';
@@ -259,7 +259,7 @@ export async function parsePropisBufferLocally(
     htmlTablesCount = parsed.sheets.length;
   } else if (ext === 'pdf') {
     try {
-      const pdfData = await pdfParse(buffer);
+      const pdfData = await extractVisualOrderedPdfText(buffer);
       rawText = (pdfData.text || '').replace(/\r\n/g, '\n').trim();
     } catch {
       rawText = '';

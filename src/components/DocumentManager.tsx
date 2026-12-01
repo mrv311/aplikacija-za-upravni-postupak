@@ -8,6 +8,7 @@ import {
   deleteDocument,
   updateDocumentMetaAndText,
   rerunDeepOcr,
+  reextractPdfVisualOrder,
   previewAnonymizedForPraksa,
   confirmPublishToPraksa,
 } from '@/app/actions/documentActions';
@@ -92,6 +93,7 @@ export function DocumentManager({
   const [editRawText, setEditRawText] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [rerunningOcr, setRerunningOcr] = useState(false);
+  const [reorderingPdf, setReorderingPdf] = useState(false);
 
   // Modal za brisanje pojedinog dokumenta
   const [deletingDoc, setDeletingDoc] = useState<DokumentRow | null>(null);
@@ -273,7 +275,7 @@ export function DocumentManager({
   };
 
   const handleRerunDeepOcr = async () => {
-    if (!inspectingDoc || rerunningOcr) return;
+    if (!inspectingDoc || rerunningOcr || reorderingPdf) return;
     setRerunningOcr(true);
     const res = await rerunDeepOcr(inspectingDoc.id, predmetId);
     setRerunningOcr(false);
@@ -287,6 +289,37 @@ export function DocumentManager({
       setEditRawText(res.rawText);
       await fetchDokumenti();
       window.dispatchEvent(new CustomEvent('predmet-docs-updated'));
+    }
+  };
+
+  const handleReextractPdfOrder = async () => {
+    if (!inspectingDoc || reorderingPdf || rerunningOcr) return;
+    setReorderingPdf(true);
+    const res = await reextractPdfVisualOrder(inspectingDoc.id, predmetId);
+    setReorderingPdf(false);
+
+    if (res.error) {
+      alert(res.error);
+      return;
+    }
+
+    if (res.rawText) {
+      setEditRawText(res.rawText);
+      setInspectingDoc((prev) =>
+        prev
+          ? {
+              ...prev,
+              tip_dokumenta: res.tip_dokumenta || prev.tip_dokumenta,
+              raw_text: res.rawText,
+            }
+          : null
+      );
+      await fetchDokumenti();
+      window.dispatchEvent(new CustomEvent('predmet-docs-updated'));
+      setFeedback({
+        type: 'success',
+        message: 'Redoslijed stranica i odlomaka PDF-a je ispravljen i spremljen za AI asistenta.',
+      });
     }
   };
 
@@ -700,10 +733,24 @@ export function DocumentManager({
                 </select>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                {inspectingDoc.storage_url?.startsWith('http') &&
+                  /\.pdf(?:$|\?)/i.test(inspectingDoc.storage_url) && (
+                    <button
+                      type="button"
+                      disabled={reorderingPdf || rerunningOcr || savingEdit}
+                      onClick={handleReextractPdfOrder}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-700 disabled:opacity-50"
+                      title="Brzo ponovno pročitaj PDF u točnom vizualnom redoslijedu stranica i poglavlja (ispravlja izmiješane odlomke iz skenera)"
+                    >
+                      <ScanLine className={`w-3.5 h-3.5 ${reorderingPdf ? 'animate-pulse' : ''}`} />
+                      {reorderingPdf ? 'Slažem redoslijed...' : 'Popravi redoslijed PDF'}
+                    </button>
+                  )}
+
                 <button
                   type="button"
-                  disabled={rerunningOcr || savingEdit}
+                  disabled={rerunningOcr || reorderingPdf || savingEdit}
                   onClick={handleRerunDeepOcr}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 disabled:opacity-50"
                   title="Ponovno pokreni dubinsko AI OCR čitanje izvorne datoteke"
@@ -714,7 +761,7 @@ export function DocumentManager({
 
                 <button
                   type="button"
-                  disabled={savingEdit || rerunningOcr}
+                  disabled={savingEdit || rerunningOcr || reorderingPdf}
                   onClick={handleSaveDocChanges}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50"
                 >

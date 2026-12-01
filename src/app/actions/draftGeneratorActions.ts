@@ -601,8 +601,9 @@ Tvoj stil pisanja, struktura rečenica, pravna logika, prijelazi između odlomak
 FORMAT I IZGLED:
 - Korisnikov uredski sustav sam generira zaglavlje/memorandum na vrhu, pa započni s uvodnim odlomkom ("Ministarstvo zaštite okoliša i zelene tranzicije..."), zatim "R J E Š E N J E", zatim "O b r a z l o ž e n j e", zatim "UPUTA O PRAVNOM LIJEKU:", potpis i "DOSTAVITI:".
 - Piši kao ČISTI TEKST sa standardnim odlomcima — BEZ Markdown zvjezdica (**) i BEZ oznaka naslova (###).
-- KRITIČNO PRAVILO ZA FORMATIRANJE CITIRANE ŽALBE:
-  Citirani tekst žalbe u obrazloženju MORA TEĆI U NORMALNIM, POVEZANIM ODLOMCIMA I REČENICAMA! Nikada ne stavljaj svaku pojedinu riječ u zaseban redak.
+- KRITIČNO PRAVILO ZA FORMATIRANJE I REDOSLIJED CITIRANE ŽALBE:
+  1) Citirani tekst žalbe u obrazloženju MORA TEĆI U NORMALNIM, POVEZANIM ODLOMCIMA I REČENICAMA (s praznim retkom između odlomaka i poglavlja). Nikada ne stavljaj svaku pojedinu riječ u zaseban redak.
+  2) STROGO ČUVAJ IZVORNI REDOSLIJED POGLAVLJA I ODLOMAKA ŽALBE (npr. I. -> II. -> III. ili Ad 1.) -> Ad 2.) -> Ad 3.) od prve do zadnje rečenice žalbe) — NIKADA ne premještaj poglavlja, ne mijenjaj redoslijed argumenata i ne miješaj sažetak iz popratnog dopisa Hrvatskih voda u citat same žalbe!
 
 ${authenticBlueprintBlock}`;
 
