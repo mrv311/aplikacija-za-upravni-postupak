@@ -1,27 +1,22 @@
 import { supabase } from '@/lib/supabase';
 import { PropisiTable, ClanakItem } from './PropisiTable';
 import { readStoredPropisiStatus } from '@/lib/propisi-checker';
+import { readCustomPropisi, readPropisiStructure } from '@/lib/propisi-custom-store';
 import { PropisiStatusCard } from '@/components/propisi/PropisiStatusCard';
-import structureData from '@/data/propisi-structure.json';
 import { Scale } from 'lucide-react';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0; // Onemogućava caching kako bi uvijek vidjeli najnovije podatke
-
-interface StructureEntry {
-  naslov?: string;
-  struktura?: string;
-  dio?: string;
-  glava?: string;
-  poglavlje?: string;
-  odjeljak?: string;
-}
 
 export default async function PropisiPage() {
   const allArticles: ClanakItem[] = [];
   let from = 0;
   const batchSize = 1000;
   let fetchError: string | null = null;
-  const structureMap = structureData as Record<string, Record<string, StructureEntry>>;
+  const [structureMap, customPropisi] = await Promise.all([
+    readPropisiStructure(),
+    readCustomPropisi(),
+  ]);
 
   // Pokušaj najprije dohvatiti sa stupcima strukture, s automatskim povratom ako stupci još nisu migrirani u bazi
   let selectColumns = 'id, naziv_zakona, clanak_broj, tekst, naslov, struktura, dio, glava, poglavlje, odjeljak';
@@ -99,7 +94,7 @@ export default async function PropisiPage() {
           </div>
         </div>
 
-        {checkStatus && <PropisiStatusCard initialStatus={checkStatus} />}
+        <PropisiStatusCard initialStatus={checkStatus} />
       </header>
 
       {fetchError ? (
@@ -107,7 +102,7 @@ export default async function PropisiPage() {
           Greška pri dohvaćanju baze propisa: {fetchError}
         </div>
       ) : (
-        <PropisiTable articles={allArticles} />
+        <PropisiTable articles={allArticles} customPropisi={customPropisi} />
       )}
     </div>
   );

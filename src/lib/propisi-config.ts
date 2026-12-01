@@ -91,6 +91,26 @@ export const PROPISI_LIST: PropisDef[] = [
     url: 'https://narodne-novine.nn.hr/clanci/sluzbeni/2015_07_74_1410.html',
     opis: 'Službena pravno-metodološka i nomotehnička pravila za izradu zakona, uredbi, pravilnika i drugih propisa RH (struktura, preambula, članci, jezik, navođenje, prijelazne i završne odredbe).'
   },
+  {
+    naziv: 'Zakon o instrumentima politike boljih propisa',
+    kratica: 'ZIPBP',
+    podrucje: 'Opći upravni propisi',
+    tip: 'Zakon',
+    nn: 'NN 155/23',
+    izvor: 'lokalno',
+    url: 'https://narodne-novine.nn.hr/clanci/sluzbeni/2023_12_155_2360.html',
+    opis: 'Uređuje instrumente politike boljih propisa (planiranje zakonodavnih aktivnosti, procjena učinaka propisa, vrednovanje propisa i savjetovanje s javnošću), postupak primjene i nadležnost Ureda za zakonodavstvo.'
+  },
+  {
+    naziv: 'Uredba o metodologiji i postupku provedbe instrumenata politike boljih propisa',
+    kratica: 'U-MPBP',
+    podrucje: 'Opći upravni propisi',
+    tip: 'Uredba',
+    nn: 'NN 19/24',
+    izvor: 'lokalno',
+    url: 'https://narodne-novine.nn.hr/clanci/sluzbeni/2024_02_19_303.html',
+    opis: 'Provedbena uredba uz ZIPBP: metodološki koraci, sadržaj obrazaca (Prilozi 1.–6.: zakonodavne aktivnosti, PUP, vrednovanje, savjetovanje s javnošću) te opis poslova i kompetencija koordinatora i službenika.'
+  },
 
   // 2. VODNO PRAVO I NAKNADE
   {

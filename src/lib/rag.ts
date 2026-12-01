@@ -51,6 +51,10 @@ const KRATICE_ZAKONA: Record<string, RegExp> = {
   'Uredba o Tarifi upravnih pristojbi': /\bUTUP\w*\b/i,
   'Jedinstvena metodološko-nomotehnička pravila za izradu akata koje donosi Hrvatski sabor':
     /\bJMNP\w*\b|nomotehni[čc]k\w+\s+pravil\w*/i,
+  'Zakon o instrumentima politike boljih propisa':
+    /\bZIPBP\w*\b|politik\w+\s+boljih\s+propisa|procjen\w+\s+u[čc]inaka\s+propisa/i,
+  'Uredba o metodologiji i postupku provedbe instrumenata politike boljih propisa':
+    /\bU-?MPBP\w*\b|metodologij\w+\s+i\s+postupk\w+\s+provedbe\s+instrumenata/i,
   'Zakon o zračnom prometu': /\bZZP\w*\b|zra[čc]n\w+\s+promet\w*|aerodrom\w*|zra[čc]n\w+\s+luk\w*/i,
 };
 

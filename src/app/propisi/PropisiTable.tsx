@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Search,
   BookOpen,
@@ -20,12 +21,20 @@ import {
   Landmark,
   Loader2,
   Plane,
+  PlusCircle,
+  Trash2,
+  CheckCircle2,
+  AlertCircle,
+  X,
 } from 'lucide-react';
-import { PROPISI_MAP, PROPISI_LIST, PropisDef } from '@/lib/propisi-config';
+import { PROPISI_MAP, PropisDef } from '@/lib/propisi-config';
+import type { CustomPropisDef } from '@/lib/propisi-custom-store';
 import {
   getRelatedPraksaForArticleAction,
   type ArticlePraksaMatch,
 } from '@/app/actions/praksaActions';
+import { deleteCustomPropisAction } from '@/app/actions/propisiActions';
+import { DodajPropisModal } from './DodajPropisModal';
 
 export interface ClanakItem {
   id: number;
@@ -47,6 +56,7 @@ export interface GroupedPropis {
   tip: 'Zakon' | 'Uredba' | 'Pravilnik' | 'Pravila';
   nn: string;
   opis: string;
+  isCustom?: boolean;
   clanci: ClanakItem[];
 }
 
@@ -59,13 +69,17 @@ const PODRUCJE_ICONS: Record<string, React.ReactNode> = {
   'Promet, infrastruktura i posebni propisi': <Plane className="w-5 h-5 text-sky-600" />,
 };
 
-/** Prirodno pravno sortiranje članaka (npr. 1, 2, ..., 186, 186a, 186b, ..., 187) */
+/** Prirodno pravno sortiranje članaka (npr. 1, 2, ..., 186, 186a, 186b, ..., 187, Prilog 1., Prilog 2.) */
 function parseArticleSortKey(clanakBroj: string): { num: number; suffix: string } {
   const norm = clanakBroj
     .replace(/^(?:članak|clanak)\s+/i, '')
     .replace(/\.$/, '')
     .trim()
     .toLowerCase();
+  const prilogMatch = norm.match(/^prilog\s+(\d+)/i);
+  if (prilogMatch) {
+    return { num: 90000 + parseInt(prilogMatch[1], 10), suffix: '' };
+  }
   const match = norm.match(/^(\d+)([a-zčćžšđ]?)/i);
   if (match) {
     return { num: parseInt(match[1], 10), suffix: match[2] || '' };
@@ -80,10 +94,21 @@ function compareArticles(a: ClanakItem, b: ClanakItem): number {
   return keyA.suffix.localeCompare(keyB.suffix);
 }
 
-export function PropisiTable({ articles }: { articles: ClanakItem[] }) {
+export function PropisiTable({
+  articles,
+  customPropisi = [],
+}: {
+  articles: ClanakItem[];
+  customPropisi?: CustomPropisDef[];
+}) {
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [filterPodrucje, setFilterPodrucje] = useState('sve');
   const [filterTip, setFilterTip] = useState('sve');
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [confirmDeleteNaziv, setConfirmDeleteNaziv] = useState<string | null>(null);
+  const [deletingNaziv, setDeletingNaziv] = useState<string | null>(null);
 
   // Stanja otvorenih harmonika (zadano sva polja i propisi zatvoreni)
   const [openPodrucja, setOpenPodrucja] = useState<Record<string, boolean>>({});
@@ -135,6 +160,44 @@ export function PropisiTable({ articles }: { articles: ClanakItem[] }) {
     }, 2000);
   };
 
+  const handleDeleteCustomPropis = async (e: React.MouseEvent, naziv: string) => {
+    e.stopPropagation();
+    setDeletingNaziv(naziv);
+    setFeedback(null);
+    try {
+      const res = await deleteCustomPropisAction(naziv);
+      if (res.success) {
+        setFeedback({
+          type: 'success',
+          message: `Propis „${naziv}” uspješno je uklonjen iz baze propisa.`,
+        });
+        setConfirmDeleteNaziv(null);
+        router.refresh();
+      } else {
+        setFeedback({
+          type: 'error',
+          message: res.error || 'Brisanje propisa nije uspjelo.',
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        message: err.message || 'Neočekivana greška pri brisanju propisa.',
+      });
+    } finally {
+      setDeletingNaziv(null);
+    }
+  };
+
+  // Katalog ručno dodanih propisa za brzo spajanje metapodataka
+  const customMap = useMemo(() => {
+    const m: Record<string, CustomPropisDef> = {};
+    for (const c of customPropisi) {
+      m[c.naziv] = c;
+    }
+    return m;
+  }, [customPropisi]);
+
   // Grupiranje članaka po propisima i obogaćivanje metapodacima
   const groupedPropisi = useMemo(() => {
     const map = new Map<string, ClanakItem[]>();
@@ -148,19 +211,27 @@ export function PropisiTable({ articles }: { articles: ClanakItem[] }) {
     const list: GroupedPropis[] = [];
 
     for (const [naziv, clanci] of map.entries()) {
-      const meta: PropisDef = PROPISI_MAP[naziv] || {
-        naziv,
-        kratica: naziv.split(' ').map((w) => w[0]?.toUpperCase()).join(''),
-        podrucje: 'Opći upravni propisi',
-        tip: naziv.toLowerCase().includes('uredb')
-          ? 'Uredba'
-          : naziv.toLowerCase().includes('pravilnik')
-          ? 'Pravilnik'
-          : 'Zakon',
-        nn: '',
-        izvor: 'lokalno',
-        opis: 'Pravni propis',
-      };
+      const builtIn = PROPISI_MAP[naziv];
+      const custom = customMap[naziv];
+      const isCustom = !builtIn;
+      const meta: PropisDef = builtIn ||
+        custom || {
+          naziv,
+          kratica: naziv
+            .split(' ')
+            .map((w) => w[0]?.toUpperCase())
+            .join('')
+            .slice(0, 6),
+          podrucje: 'Opći upravni propisi',
+          tip: naziv.toLowerCase().includes('uredb')
+            ? 'Uredba'
+            : naziv.toLowerCase().includes('pravilnik')
+            ? 'Pravilnik'
+            : 'Zakon',
+          nn: '',
+          izvor: 'lokalno',
+          opis: 'Ručno dodani pravni propis',
+        };
 
       // Prirodno pravno sortiranje članaka
       clanci.sort(compareArticles);
@@ -172,12 +243,13 @@ export function PropisiTable({ articles }: { articles: ClanakItem[] }) {
         tip: meta.tip,
         nn: meta.nn,
         opis: meta.opis || '',
+        isCustom,
         clanci,
       });
     }
 
     return list;
-  }, [articles]);
+  }, [articles, customMap]);
 
   // Statistički podaci
   const stats = useMemo(() => {
@@ -298,21 +370,49 @@ export function PropisiTable({ articles }: { articles: ClanakItem[] }) {
         </div>
       </div>
 
-      {/* Tražilica i Filteri */}
+      {/* Povratna obavijest nakon uvoza / brisanja */}
+      {feedback && (
+        <div
+          className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-3 shadow-xs animate-in fade-in ${
+            feedback.type === 'success'
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+              : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            )}
+            <span className="font-medium">{feedback.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 opacity-70 hover:opacity-100 rounded-lg"
+            title="Zatvori"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Tražilica, Filteri i Gumb za ručni unos propisa */}
       <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
-        <div className="flex flex-col md:flex-row gap-3">
+        <div className="flex flex-col lg:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Pretraži propise, kratice (npr. ZZK, ZUP), članke (npr. 186a), glave ili tekst..."
+              placeholder="Pretraži propise, kratice (npr. ZZK, ZUP, ZIPBP), članke (npr. 186a), glave ili tekst..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400"
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300">
               <Filter className="w-3.5 h-3.5 text-slate-400" />
               <span>Filteri:</span>
@@ -341,6 +441,15 @@ export function PropisiTable({ articles }: { articles: ClanakItem[] }) {
               <option value="zakon">Samo zakoni</option>
               <option value="podzakonski">Uredbe i pravilnici</option>
             </select>
+
+            <button
+              type="button"
+              onClick={() => setIsAddModalOpen(true)}
+              className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>Dodaj propis</span>
+            </button>
           </div>
         </div>
       </div>
@@ -433,6 +542,11 @@ export function PropisiTable({ articles }: { articles: ClanakItem[] }) {
                                       {propis.nn}
                                     </span>
                                   )}
+                                  {propis.isCustom && (
+                                    <span className="text-[10px] font-semibold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/70 px-2 py-0.5 rounded-full border border-teal-200/70 dark:border-teal-800">
+                                      Ručno dodano
+                                    </span>
+                                  )}
                                 </div>
                                 {propis.opis && (
                                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl line-clamp-1">
@@ -442,7 +556,46 @@ export function PropisiTable({ articles }: { articles: ClanakItem[] }) {
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-3 shrink-0 ml-4">
+                            <div className="flex items-center gap-2.5 shrink-0 ml-4">
+                              {propis.isCustom && (
+                                <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-1">
+                                  {confirmDeleteNaziv === propis.naziv ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={deletingNaziv === propis.naziv}
+                                        onClick={(e) => handleDeleteCustomPropis(e, propis.naziv)}
+                                        className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-rose-600 hover:bg-rose-700 text-white transition-colors disabled:opacity-50 cursor-pointer"
+                                      >
+                                        {deletingNaziv === propis.naziv ? 'Brišem...' : 'Potvrdi brisanje'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={deletingNaziv === propis.naziv}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setConfirmDeleteNaziv(null);
+                                        }}
+                                        className="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                      >
+                                        Odustani
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setConfirmDeleteNaziv(propis.naziv);
+                                      }}
+                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                                      title="Obriši ručno dodani propis"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                               <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700">
                                 {propis.clanci.length} {propis.clanci.length === 1 ? 'članak' : 'članaka'}
                               </span>
@@ -665,6 +818,19 @@ export function PropisiTable({ articles }: { articles: ClanakItem[] }) {
           })}
         </div>
       )}
+
+      {/* Modal za ručni uvoz pojedinačnog propisa */}
+      <DodajPropisModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        onSuccess={(addedNaziv, savedCount) => {
+          setFeedback({
+            type: 'success',
+            message: `Propis „${addedNaziv}” uspješno je dodan u Bazu propisa (${savedCount} članaka s 768-dim RAG vektorima).`,
+          });
+          router.refresh();
+        }}
+      />
     </div>
   );
 }

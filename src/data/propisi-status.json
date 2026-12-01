@@ -1,9 +1,12 @@
 {
-  "checkedAt": "2026-10-30T10:21:32.456Z",
-  "portalInfo": "Baza je ažurirana 20.10.2026. zaključno sa NN 110/26 EU 2024/2679",
-  "totalArticlesInDb": 2037,
-  "allUpToDate": true,
-  "outdatedCount": 0,
+  "checkedAt": "2026-11-30T14:11:54.684Z",
+  "portalInfo": "Baza je ažurirana 19.11.2026. zaključno sa NN 128/26 EU 2024/2679",
+  "totalArticlesInDb": 4746,
+  "allUpToDate": false,
+  "outdatedCount": 5,
+  "warningCount": 0,
+  "unverifiedCount": 1,
+  "verifiedCount": 27,
   "results": [
     {
       "kratica": "ZUP",
@@ -17,7 +20,7 @@
       "extraInBazaNn": [],
       "articleCountMismatch": true,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama (U bazi: 171 čl., portal prikazuje: 154 čl./stavki)",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 171 čl., zakon.hr: 154 čl.)",
       "provjeraUrl": "https://www.zakon.hr/z/65/zakon-o-opcem-upravnom-postupku",
       "canAutoSync": true
     },
@@ -33,7 +36,7 @@
       "extraInBazaNn": [],
       "articleCountMismatch": false,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama",
       "provjeraUrl": "https://www.zakon.hr/z/101/zakon-o-upravnim-sporovima",
       "canAutoSync": true
     },
@@ -46,12 +49,10 @@
       "liveNn": "NN 75/21",
       "naSnaziOd": "",
       "missingNn": [],
-      "extraInBazaNn": [
-        "75/21"
-      ],
+      "extraInBazaNn": [],
       "articleCountMismatch": false,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama",
       "provjeraUrl": "https://www.zakon.hr/c/podzakonski-propis/49213/nn-75-2021-%282.7.2021.%29%2C-uredba-o-uredskom-poslovanju",
       "canAutoSync": true
     },
@@ -64,13 +65,10 @@
       "liveNn": "NN 156/22, 130/25",
       "naSnaziOd": "",
       "missingNn": [],
-      "extraInBazaNn": [
-        "156/22",
-        "130/25"
-      ],
+      "extraInBazaNn": [],
       "articleCountMismatch": false,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama",
       "provjeraUrl": "https://www.zakon.hr/c/podzakonski-propis/55507/nn-156-2022-%2830.12.2022.%29%2C-uredba-o-tarifi-upravnih-pristojbi",
       "canAutoSync": true
     },
@@ -78,18 +76,18 @@
       "kratica": "ZSDU",
       "naziv": "Zakon o sustavu državne uprave",
       "dbClanciCount": 71,
-      "liveClanciCount": 0,
+      "liveClanciCount": 70,
       "bazaNn": "NN 66/19",
-      "liveNn": "NN 66/19",
-      "naSnaziOd": "",
-      "missingNn": [],
-      "extraInBazaNn": [
-        "66/19"
+      "liveNn": "NN 66/19, 155/23",
+      "naSnaziOd": "na snazi od 18.07.2019.",
+      "missingNn": [
+        "155/23"
       ],
+      "extraInBazaNn": [],
       "articleCountMismatch": false,
-      "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama",
-      "provjeraUrl": "https://www.zakon.hr/z/2104/zakon-o-sustavu-drzavne-uprave",
+      "status": "ZASTARJELO",
+      "napomena": "Dostupne nove izmjene u NN: NN 155/23",
+      "provjeraUrl": "https://www.zakon.hr/z/221/zakon-o-sustavu-drzavne-uprave",
       "canAutoSync": true
     },
     {
@@ -104,8 +102,56 @@
       "extraInBazaNn": [],
       "articleCountMismatch": true,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama (U bazi: 77 čl., portal prikazuje: 53 čl./stavki)",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 77 čl., zakon.hr: 53 čl.)",
       "provjeraUrl": "https://www.zakon.hr/z/126/zakon-o-pravu-na-pristup-informacijama",
+      "canAutoSync": true
+    },
+    {
+      "kratica": "JMNP",
+      "naziv": "Jedinstvena metodološko-nomotehnička pravila za izradu akata koje donosi Hrvatski sabor",
+      "dbClanciCount": 69,
+      "liveClanciCount": null,
+      "bazaNn": "NN 74/15",
+      "liveNn": "NN 74/15",
+      "naSnaziOd": "",
+      "missingNn": [],
+      "extraInBazaNn": [],
+      "articleCountMismatch": false,
+      "status": "NIJE_PROVJERENO",
+      "napomena": "Lokalni / NN izvor (nije povezan s automatskom provjerom na zakon.hr)",
+      "provjeraUrl": "https://narodne-novine.nn.hr/clanci/sluzbeni/2015_07_74_1410.html",
+      "canAutoSync": false
+    },
+    {
+      "kratica": "ZIPBP",
+      "naziv": "Zakon o instrumentima politike boljih propisa",
+      "dbClanciCount": 42,
+      "liveClanciCount": 42,
+      "bazaNn": "NN 155/23",
+      "liveNn": "NN 155/23",
+      "naSnaziOd": "na snazi od 01.01.2024.",
+      "missingNn": [],
+      "extraInBazaNn": [],
+      "articleCountMismatch": false,
+      "status": "AZURNO",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama",
+      "provjeraUrl": "https://www.zakon.hr/z/3646/zakon-o-instrumentima-politike-boljih-propisa",
+      "canAutoSync": true
+    },
+    {
+      "kratica": "U-MPBP",
+      "naziv": "Uredba o metodologiji i postupku provedbe instrumenata politike boljih propisa",
+      "dbClanciCount": 40,
+      "liveClanciCount": 33,
+      "bazaNn": "NN 19/24",
+      "liveNn": "NN 19/24",
+      "naSnaziOd": "",
+      "missingNn": [],
+      "extraInBazaNn": [],
+      "articleCountMismatch": true,
+      "status": "AZURNO",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 40 čl., zakon.hr: 33 čl.)",
+      "provjeraUrl": "https://www.zakon.hr/c/podzakonski-propis/59683/nn-19-2024-%2816.2.2024.%29%2C-uredba-o-metodologiji-i-postupku-provedbe-instrumenata-politike-boljih-propisa",
       "canAutoSync": true
     },
     {
@@ -120,7 +166,7 @@
       "extraInBazaNn": [],
       "articleCountMismatch": true,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama (U bazi: 266 čl., portal prikazuje: 241 čl./stavki)",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 266 čl., zakon.hr: 241 čl.)",
       "provjeraUrl": "https://www.zakon.hr/z/124/zakon-o-vodama",
       "canAutoSync": true
     },
@@ -128,15 +174,15 @@
       "kratica": "ZFVG",
       "naziv": "Zakon o financiranju vodnoga gospodarstva",
       "dbClanciCount": 122,
-      "liveClanciCount": 87,
+      "liveClanciCount": 93,
       "bazaNn": "NN 153/09, 90/11, 56/13, 154/14, 119/15, 120/16, 127/17, 66/19, 36/24",
-      "liveNn": "NN 153/09, 90/11, 56/13, 154/14 , 119/15, 120/16, 127/17, 66/19, 36/24",
+      "liveNn": "NN 153/09, 90/11, 56/13, 154/14, 119/15, 120/16, 127/17, 66/19, 36/24",
       "naSnaziOd": "na snazi od 01.07.2024.",
       "missingNn": [],
       "extraInBazaNn": [],
       "articleCountMismatch": true,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama (U bazi: 122 čl., portal prikazuje: 87 čl./stavki)",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 122 čl., zakon.hr: 93 čl.)",
       "provjeraUrl": "https://www.zakon.hr/z/238/zakon-o-financiranju-vodnoga-gospodarstva",
       "canAutoSync": true
     },
@@ -152,7 +198,7 @@
       "extraInBazaNn": [],
       "articleCountMismatch": false,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama",
       "provjeraUrl": "https://www.zakon.hr/z/2105/zakon-o-vodnim-uslugama",
       "canAutoSync": true
     },
@@ -165,13 +211,10 @@
       "liveNn": "NN 82/10, 108/13",
       "naSnaziOd": "",
       "missingNn": [],
-      "extraInBazaNn": [
-        "82/10",
-        "108/13"
-      ],
+      "extraInBazaNn": [],
       "articleCountMismatch": false,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama",
       "provjeraUrl": "https://www.zakon.hr/cms.htm?id=14693",
       "canAutoSync": false
     },
@@ -184,13 +227,10 @@
       "liveNn": "NN 83/10, 126/13",
       "naSnaziOd": "",
       "missingNn": [],
-      "extraInBazaNn": [
-        "83/10",
-        "126/13"
-      ],
+      "extraInBazaNn": [],
       "articleCountMismatch": false,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama",
       "provjeraUrl": "https://www.zakon.hr/cms.htm?id=14693",
       "canAutoSync": false
     },
@@ -203,16 +243,10 @@
       "liveNn": "NN 82/10, 83/12, 151/13, 116/18, 33/24",
       "naSnaziOd": "",
       "missingNn": [],
-      "extraInBazaNn": [
-        "82/10",
-        "83/12",
-        "151/13",
-        "116/18",
-        "33/24"
-      ],
+      "extraInBazaNn": [],
       "articleCountMismatch": false,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama",
       "provjeraUrl": "https://www.zakon.hr/cms.htm?id=14693",
       "canAutoSync": false
     },
@@ -228,7 +262,7 @@
       "extraInBazaNn": [],
       "articleCountMismatch": true,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama (U bazi: 217 čl., portal prikazuje: 162 čl./stavki)",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 217 čl., zakon.hr: 162 čl.)",
       "provjeraUrl": "https://www.zakon.hr/z/690/zakon-o-gradnji",
       "canAutoSync": true
     },
@@ -244,7 +278,7 @@
       "extraInBazaNn": [],
       "articleCountMismatch": true,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama (U bazi: 137 čl., portal prikazuje: 124 čl./stavki)",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 137 čl., zakon.hr: 124 čl.)",
       "provjeraUrl": "https://www.zakon.hr/z/319/zakon-o-komunalnom-gospodarstvu",
       "canAutoSync": true
     },
@@ -260,7 +294,7 @@
       "extraInBazaNn": [],
       "articleCountMismatch": true,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama (U bazi: 59 čl., portal prikazuje: 33 čl./stavki)",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 59 čl., zakon.hr: 33 čl.)",
       "provjeraUrl": "https://www.zakon.hr/z/486/zakon-o-postupanju-s-nezakonito-izgradenim-zgradama",
       "canAutoSync": true
     },
@@ -268,17 +302,35 @@
       "kratica": "P-POVRŠINA",
       "naziv": "Pravilnik o načinu obračuna površine i obujma u projektima zgrada",
       "dbClanciCount": 13,
-      "liveClanciCount": 13,
+      "liveClanciCount": 0,
       "bazaNn": "NN 90/10, 111/10",
-      "liveNn": "NN 90/10, 111/10",
+      "liveNn": "NN 90/10, 111/10, 55/12",
+      "naSnaziOd": "",
+      "missingNn": [
+        "55/12"
+      ],
+      "extraInBazaNn": [],
+      "articleCountMismatch": false,
+      "status": "ZASTARJELO",
+      "napomena": "Dostupne nove izmjene u NN: NN 55/12",
+      "provjeraUrl": "https://www.zakon.hr/c/podzakonski-propis/673558/pravilnik-o-nacinu-obracuna-povrsine-i-obujma-u-projektima-zgrada-procisceni",
+      "canAutoSync": true
+    },
+    {
+      "kratica": "P-JEDNOSTAVNE",
+      "naziv": "Pravilnik o jednostavnim i drugim građevinama i radovima",
+      "dbClanciCount": 12,
+      "liveClanciCount": 3,
+      "bazaNn": "NN 112/17, 34/18, 36/19, 98/19, 31/20, 74/22, 155/23",
+      "liveNn": "NN 112/17, 34/18, 36/19, 98/19, 31/20, 74/22, 155/23",
       "naSnaziOd": "",
       "missingNn": [],
       "extraInBazaNn": [],
-      "articleCountMismatch": false,
+      "articleCountMismatch": true,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama",
-      "provjeraUrl": "",
-      "canAutoSync": false
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 12 čl., zakon.hr: 3 čl.)",
+      "provjeraUrl": "https://www.zakon.hr/c/podzakonski-propis/39305/pravilnik-o-jednostavnim-i-drugim-gradevinama-i-radovima-%E2%80%93-procisceni-tekst-v2-2019",
+      "canAutoSync": true
     },
     {
       "kratica": "OPZ",
@@ -292,25 +344,128 @@
       "extraInBazaNn": [],
       "articleCountMismatch": true,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama (U bazi: 207 čl., portal prikazuje: 160 čl./stavki)",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 207 čl., zakon.hr: 160 čl.)",
       "provjeraUrl": "https://www.zakon.hr/z/100/opci-porezni-zakon",
+      "canAutoSync": true
+    },
+    {
+      "kratica": "ZOO",
+      "naziv": "Zakon o obveznim odnosima",
+      "dbClanciCount": 1165,
+      "liveClanciCount": 1097,
+      "bazaNn": "NN 35/05, 41/08, 125/11, 78/15, 29/18, 126/21, 114/22, 156/22, 155/23",
+      "liveNn": "NN 35/05, 41/08, 125/11, 78/15, 29/18, 126/21, 114/22, 156/22, 155/23, 69/26",
+      "naSnaziOd": "na snazi od 07.07.2026.",
+      "missingNn": [
+        "69/26"
+      ],
+      "extraInBazaNn": [],
+      "articleCountMismatch": true,
+      "status": "ZASTARJELO",
+      "napomena": "Dostupne nove izmjene u NN: NN 69/26",
+      "provjeraUrl": "https://www.zakon.hr/z/75/zakon-o-obveznim-odnosima",
+      "canAutoSync": true
+    },
+    {
+      "kratica": "ZV",
+      "naziv": "Zakon o vlasništvu i drugim stvarnim pravima",
+      "dbClanciCount": 399,
+      "liveClanciCount": 381,
+      "bazaNn": "NN 91/96, 68/98, 137/99, 22/00, 73/00, 129/00, 114/01, 79/06, 141/06, 146/08, 38/09, 153/09, 143/12, 152/14, 81/15, 94/17",
+      "liveNn": "NN 91/96, 68/98, 137/99, 22/00, 73/00, 129/00, 114/01, 79/06, 141/06, 146/08, 38/09, 153/09, 143/12, 152/14, 81/15, 94/17, 52/25",
+      "naSnaziOd": "",
+      "missingNn": [
+        "52/25"
+      ],
+      "extraInBazaNn": [],
+      "articleCountMismatch": true,
+      "status": "ZASTARJELO",
+      "napomena": "Dostupne nove izmjene u NN: NN 52/25",
+      "provjeraUrl": "https://www.zakon.hr/z/241/zakon-o-vlasnistvu-i-drugim-stvarnim-pravima",
+      "canAutoSync": true
+    },
+    {
+      "kratica": "OZ",
+      "naziv": "Ovršni zakon",
+      "dbClanciCount": 371,
+      "liveClanciCount": 271,
+      "bazaNn": "NN 112/12, 25/13, 93/14, 55/16, 73/17, 131/20, 114/22, 6/24",
+      "liveNn": "NN 112/12, 25/13, 93/14, 55/16, 73/17, 131/20, 114/22, 6/24",
+      "naSnaziOd": "na snazi od 15.01.2024.",
+      "missingNn": [],
+      "extraInBazaNn": [],
+      "articleCountMismatch": true,
+      "status": "AZURNO",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 371 čl., zakon.hr: 271 čl.)",
+      "provjeraUrl": "https://www.zakon.hr/z/74/ovrsni-zakon",
+      "canAutoSync": true
+    },
+    {
+      "kratica": "ZN",
+      "naziv": "Zakon o nasljeđivanju",
+      "dbClanciCount": 260,
+      "liveClanciCount": 256,
+      "bazaNn": "NN 48/03, 163/03, 35/05, 127/13, 33/15, 14/19",
+      "liveNn": "NN 48/03, 163/03, 35/05, 127/13, 33/15, 14/19",
+      "naSnaziOd": "na snazi od 15.02.2019.",
+      "missingNn": [],
+      "extraInBazaNn": [],
+      "articleCountMismatch": false,
+      "status": "AZURNO",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama",
+      "provjeraUrl": "https://www.zakon.hr/z/87/zakon-o-nasljedivanju",
       "canAutoSync": true
     },
     {
       "kratica": "ZZK",
       "naziv": "Zakon o zemljišnim knjigama",
       "dbClanciCount": 252,
-      "liveClanciCount": 252,
+      "liveClanciCount": 175,
       "bazaNn": "NN 63/19, 128/22",
-      "liveNn": "NN 63/19, 128/22",
+      "liveNn": "NN 63/19, 128/22, 155/23, 127/24",
+      "naSnaziOd": "na snazi od 12.11.2024.",
+      "missingNn": [
+        "155/23",
+        "127/24"
+      ],
+      "extraInBazaNn": [],
+      "articleCountMismatch": true,
+      "status": "ZASTARJELO",
+      "napomena": "Dostupne nove izmjene u NN: NN 155/23, 127/24",
+      "provjeraUrl": "https://www.zakon.hr/z/103/zakon-o-zemljisnim-knjigama",
+      "canAutoSync": true
+    },
+    {
+      "kratica": "ZKP-POSLOVNIK",
+      "naziv": "Zemljišnoknjižni poslovnik",
+      "dbClanciCount": 163,
+      "liveClanciCount": 170,
+      "bazaNn": "NN 81/97, 109/02, 123/02, 153/02, 14/05, 60/10",
+      "liveNn": "NN 81/97, 109/02, 123/02, 153/02, 14/05, 60/10",
       "naSnaziOd": "",
       "missingNn": [],
       "extraInBazaNn": [],
-      "articleCountMismatch": false,
+      "articleCountMismatch": true,
       "status": "AZURNO",
-      "napomena": "Propis je 100% ažuran i usklađen s Narodnim novinama",
-      "provjeraUrl": "",
-      "canAutoSync": false
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 163 čl., zakon.hr: 170 čl.)",
+      "provjeraUrl": "https://www.zakon.hr/c/podzakonski-propis/536515/pravilnik-o-unutarnjem-ustroju%2C-vodenju-zemljisnih-knjiga-i-obavljanju-drugih-poslova-u-zemljisnoknjiznim-odjelima-sudova-%28zemljisnoknjizni-poslovnik%29-%E2%80%93-procisceni-tekst",
+      "canAutoSync": true
+    },
+    {
+      "kratica": "ZZP",
+      "naziv": "Zakon o zračnom prometu",
+      "dbClanciCount": 188,
+      "liveClanciCount": 67,
+      "bazaNn": "NN 69/09, 84/11, 54/13, 127/13, 92/14",
+      "liveNn": "NN 69/09, 84/11, 54/13, 127/13, 92/14",
+      "naSnaziOd": "na snazi od 05.08.2014.",
+      "missingNn": [],
+      "extraInBazaNn": [],
+      "articleCountMismatch": true,
+      "status": "AZURNO",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 188 čl., zakon.hr: 67 čl.)",
+      "provjeraUrl": "https://www.zakon.hr/z/177/zakon-o-zracnom-prometu",
+      "canAutoSync": true
     }
   ]
 }

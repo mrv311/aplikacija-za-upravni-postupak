@@ -1,12 +1,16 @@
 import { listPropisProjectSummaries } from '@/lib/izrada-propisa-storage';
 import { getPraksaCatalog } from '@/lib/rag';
 import { PROPISI_LIST } from '@/lib/propisi-config';
+import { readCustomPropisi } from '@/lib/propisi-custom-store';
 import { PropisProjectsClient } from '@/components/izrada-propisa/PropisProjectsClient';
 
 export const dynamic = 'force-dynamic';
 
 export default async function IzradaPropisaPage() {
-  const projects = await listPropisProjectSummaries();
+  const [projects, customPropisi] = await Promise.all([
+    listPropisProjectSummaries(),
+    readCustomPropisi(),
+  ]);
   let praksaCount = 0;
   try {
     const catalog = await getPraksaCatalog();
@@ -19,7 +23,7 @@ export default async function IzradaPropisaPage() {
     <PropisProjectsClient
       initialProjects={projects}
       praksaCount={praksaCount}
-      zakoniCount={PROPISI_LIST.length}
+      zakoniCount={PROPISI_LIST.length + customPropisi.length}
     />
   );
 }
