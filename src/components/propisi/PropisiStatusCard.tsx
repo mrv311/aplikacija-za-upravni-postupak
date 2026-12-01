@@ -4,7 +4,11 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, AlertTriangle, Clock, RefreshCw, Eye, AlertCircle } from 'lucide-react';
 import type { PropisiStatusFile } from '@/lib/propisi-checker';
-import { refreshPropisiStatusAction } from '@/app/actions/propisiActions';
+import {
+  refreshPropisiStatusAction,
+  syncPropisFromZakonHrAction,
+  acknowledgePropisNnAction,
+} from '@/app/actions/propisiActions';
 import { PropisiStatusModal } from './PropisiStatusModal';
 
 interface PropisiStatusCardProps {
@@ -21,6 +25,7 @@ export function PropisiStatusCard({ initialStatus }: PropisiStatusCardProps) {
   const [status, setStatus] = useState<PropisiStatusFile | null>(initialStatus);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [syncingKey, setSyncingKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<PropisiFeedback | null>(null);
 
   useEffect(() => {
@@ -30,7 +35,7 @@ export function PropisiStatusCard({ initialStatus }: PropisiStatusCardProps) {
   }, [initialStatus]);
 
   const handleRefresh = async () => {
-    if (isRefreshing) return;
+    if (isRefreshing || syncingKey) return;
     setIsRefreshing(true);
     setFeedback(null);
 
@@ -58,6 +63,66 @@ export function PropisiStatusCard({ initialStatus }: PropisiStatusCardProps) {
       });
     } finally {
       setIsRefreshing(false);
+    }
+  };
+
+  const handleSyncPropis = async (kratica: string) => {
+    if (isRefreshing || syncingKey) return;
+    setSyncingKey(kratica);
+    setFeedback(null);
+
+    try {
+      const res = await syncPropisFromZakonHrAction(kratica);
+      if (res.success && res.status) {
+        setStatus(res.status);
+        setFeedback({
+          text: res.message || `${kratica} uspješno ažuriran u bazi.`,
+          type: 'success',
+        });
+        router.refresh();
+      } else {
+        setFeedback({
+          text: res.error || `Nije uspjelo ažuriranje propisa ${kratica}.`,
+          type: 'error',
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        text: err?.message || `Neočekivana greška pri ažuriranju propisa ${kratica}.`,
+        type: 'error',
+      });
+    } finally {
+      setSyncingKey(null);
+    }
+  };
+
+  const handleAcknowledgeNn = async (naziv: string, liveNn: string, kratica: string) => {
+    if (isRefreshing || syncingKey) return;
+    setSyncingKey(kratica);
+    setFeedback(null);
+
+    try {
+      const res = await acknowledgePropisNnAction(naziv, liveNn);
+      if (res.success && res.status) {
+        setStatus(res.status);
+        setFeedback({
+          text: res.message || `NN oznaka za ${kratica} je potvrđena.`,
+          type: 'success',
+        });
+        router.refresh();
+      } else {
+        setFeedback({
+          text: res.error || `Nije uspjelo potvrđivanje NN oznake za ${kratica}.`,
+          type: 'error',
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        text: err?.message || `Neočekivana greška pri potvrđivanju NN oznake.`,
+        type: 'error',
+      });
+    } finally {
+      setSyncingKey(null);
     }
   };
 
@@ -195,7 +260,10 @@ export function PropisiStatusCard({ initialStatus }: PropisiStatusCardProps) {
         onClose={() => setIsModalOpen(false)}
         status={status}
         isRefreshing={isRefreshing}
+        syncingKey={syncingKey}
         onRefresh={handleRefresh}
+        onSyncPropis={handleSyncPropis}
+        onAcknowledgeNn={handleAcknowledgeNn}
         feedback={feedback}
       />
     </>

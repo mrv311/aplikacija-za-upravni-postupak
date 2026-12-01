@@ -67,8 +67,9 @@ export const PROPISI_LIST: PropisDef[] = [
     kratica: 'ZSDU',
     podrucje: 'Opći upravni propisi',
     tip: 'Zakon',
-    nn: 'NN 66/19',
-    izvor: 'lokalno',
+    nn: 'NN 66/19, 155/23',
+    izvor: 'zakon.hr',
+    url: 'https://www.zakon.hr/z/221/zakon-o-sustavu-drzavne-uprave',
     opis: 'Ustrojstvo, ovlasti i načela rada tijela državne uprave te upravni i inspekcijski nadzor.'
   },
   {
@@ -211,7 +212,7 @@ export const PROPISI_LIST: PropisDef[] = [
     kratica: 'P-POVRŠINA',
     podrucje: 'Gradnja, prostor i ozakonjenje',
     tip: 'Pravilnik',
-    nn: 'NN 90/10, 111/10',
+    nn: 'NN 90/10, 111/10, 55/12',
     izvor: 'lokalno',
     opis: 'Način izračuna građevinske (bruto) površine, korisne površine i obujma zgrada te koeficijenti za prostore (čl. 9.a).'
   },
@@ -243,8 +244,9 @@ export const PROPISI_LIST: PropisDef[] = [
     kratica: 'ZOO',
     podrucje: 'Građansko, stvarno i zemljišnoknjižno pravo',
     tip: 'Zakon',
-    nn: 'NN 35/05, 41/08, 125/11, 78/15, 29/18, 126/21, 114/22, 156/22, 155/23',
-    izvor: 'lokalno',
+    nn: 'NN 35/05, 41/08, 125/11, 78/15, 29/18, 126/21, 114/22, 156/22, 155/23, 69/26',
+    izvor: 'zakon.hr',
+    url: 'https://www.zakon.hr/z/75/zakon-o-obveznim-odnosima',
     opis: 'Temeljni zakon ugovornog i izvanugovornog obveznog prava: ugovori, naknada štete, zatezne kamate i zastara tražbina.'
   },
   {
@@ -252,8 +254,9 @@ export const PROPISI_LIST: PropisDef[] = [
     kratica: 'ZV',
     podrucje: 'Građansko, stvarno i zemljišnoknjižno pravo',
     tip: 'Zakon',
-    nn: 'NN 91/96, 68/98, 137/99, 22/00, 73/00, 129/00, 114/01, 79/06, 141/06, 146/08, 38/09, 153/09, 143/12, 152/14, 81/15, 94/17',
-    izvor: 'lokalno',
+    nn: 'NN 91/96, 68/98, 137/99, 22/00, 73/00, 129/00, 114/01, 79/06, 141/06, 146/08, 38/09, 153/09, 143/12, 152/14, 81/15, 94/17, 52/25',
+    izvor: 'zakon.hr',
+    url: 'https://www.zakon.hr/z/241/zakon-o-vlasnistvu-i-drugim-stvarnim-pravima',
     opis: 'Temeljni zakon stvarnog prava: stjecanje i zaštita vlasništva, susjedska prava, etažiranje, služnosti, založno pravo i posjed.'
   },
   {
@@ -279,8 +282,9 @@ export const PROPISI_LIST: PropisDef[] = [
     kratica: 'ZZK',
     podrucje: 'Građansko, stvarno i zemljišnoknjižno pravo',
     tip: 'Zakon',
-    nn: 'NN 63/19, 128/22',
-    izvor: 'lokalno',
+    nn: 'NN 63/19, 128/22, 155/23, 127/24',
+    izvor: 'zakon.hr',
+    url: 'https://www.zakon.hr/z/103/zakon-o-zemljisnim-knjigama',
     opis: 'Uređenje, vođenje i osnivanje zemljišnih knjiga, upisi, tabularne isprave i elektroničko poslovanje.'
   },
   {

@@ -97,9 +97,11 @@ function compareArticles(a: ClanakItem, b: ClanakItem): number {
 export function PropisiTable({
   articles,
   customPropisi = [],
+  nnOverrides = {},
 }: {
   articles: ClanakItem[];
   customPropisi?: CustomPropisDef[];
+  nnOverrides?: Record<string, string>;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState('');
@@ -241,7 +243,7 @@ export function PropisiTable({
         kratica: meta.kratica,
         podrucje: meta.podrucje,
         tip: meta.tip,
-        nn: meta.nn,
+        nn: nnOverrides[naziv] || meta.nn,
         opis: meta.opis || '',
         isCustom,
         clanci,
@@ -249,7 +251,7 @@ export function PropisiTable({
     }
 
     return list;
-  }, [articles, customMap]);
+  }, [articles, customMap, nnOverrides]);
 
   // Statistički podaci
   const stats = useMemo(() => {

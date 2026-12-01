@@ -1,9 +1,9 @@
 {
-  "checkedAt": "2026-11-30T14:11:54.684Z",
+  "checkedAt": "2026-12-01T10:05:05.701Z",
   "portalInfo": "Baza je ažurirana 19.11.2026. zaključno sa NN 128/26 EU 2024/2679",
-  "totalArticlesInDb": 4746,
-  "allUpToDate": false,
-  "outdatedCount": 5,
+  "totalArticlesInDb": 4766,
+  "allUpToDate": true,
+  "outdatedCount": 0,
   "warningCount": 0,
   "unverifiedCount": 1,
   "verifiedCount": 27,
@@ -77,16 +77,14 @@
       "naziv": "Zakon o sustavu državne uprave",
       "dbClanciCount": 71,
       "liveClanciCount": 70,
-      "bazaNn": "NN 66/19",
+      "bazaNn": "NN 66/19, 155/23",
       "liveNn": "NN 66/19, 155/23",
       "naSnaziOd": "na snazi od 18.07.2019.",
-      "missingNn": [
-        "155/23"
-      ],
+      "missingNn": [],
       "extraInBazaNn": [],
       "articleCountMismatch": false,
-      "status": "ZASTARJELO",
-      "napomena": "Dostupne nove izmjene u NN: NN 155/23",
+      "status": "AZURNO",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama",
       "provjeraUrl": "https://www.zakon.hr/z/221/zakon-o-sustavu-drzavne-uprave",
       "canAutoSync": true
     },
@@ -303,18 +301,16 @@
       "naziv": "Pravilnik o načinu obračuna površine i obujma u projektima zgrada",
       "dbClanciCount": 13,
       "liveClanciCount": 0,
-      "bazaNn": "NN 90/10, 111/10",
+      "bazaNn": "NN 90/10, 111/10, 55/12",
       "liveNn": "NN 90/10, 111/10, 55/12",
       "naSnaziOd": "",
-      "missingNn": [
-        "55/12"
-      ],
+      "missingNn": [],
       "extraInBazaNn": [],
       "articleCountMismatch": false,
-      "status": "ZASTARJELO",
-      "napomena": "Dostupne nove izmjene u NN: NN 55/12",
+      "status": "AZURNO",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama",
       "provjeraUrl": "https://www.zakon.hr/c/podzakonski-propis/673558/pravilnik-o-nacinu-obracuna-povrsine-i-obujma-u-projektima-zgrada-procisceni",
-      "canAutoSync": true
+      "canAutoSync": false
     },
     {
       "kratica": "P-JEDNOSTAVNE",
@@ -330,7 +326,7 @@
       "status": "AZURNO",
       "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 12 čl., zakon.hr: 3 čl.)",
       "provjeraUrl": "https://www.zakon.hr/c/podzakonski-propis/39305/pravilnik-o-jednostavnim-i-drugim-gradevinama-i-radovima-%E2%80%93-procisceni-tekst-v2-2019",
-      "canAutoSync": true
+      "canAutoSync": false
     },
     {
       "kratica": "OPZ",
@@ -351,36 +347,32 @@
     {
       "kratica": "ZOO",
       "naziv": "Zakon o obveznim odnosima",
-      "dbClanciCount": 1165,
+      "dbClanciCount": 1177,
       "liveClanciCount": 1097,
-      "bazaNn": "NN 35/05, 41/08, 125/11, 78/15, 29/18, 126/21, 114/22, 156/22, 155/23",
+      "bazaNn": "NN 35/05, 41/08, 125/11, 78/15, 29/18, 126/21, 114/22, 156/22, 155/23, 69/26",
       "liveNn": "NN 35/05, 41/08, 125/11, 78/15, 29/18, 126/21, 114/22, 156/22, 155/23, 69/26",
       "naSnaziOd": "na snazi od 07.07.2026.",
-      "missingNn": [
-        "69/26"
-      ],
+      "missingNn": [],
       "extraInBazaNn": [],
       "articleCountMismatch": true,
-      "status": "ZASTARJELO",
-      "napomena": "Dostupne nove izmjene u NN: NN 69/26",
+      "status": "AZURNO",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 1177 čl., zakon.hr: 1097 čl.)",
       "provjeraUrl": "https://www.zakon.hr/z/75/zakon-o-obveznim-odnosima",
       "canAutoSync": true
     },
     {
       "kratica": "ZV",
       "naziv": "Zakon o vlasništvu i drugim stvarnim pravima",
-      "dbClanciCount": 399,
+      "dbClanciCount": 403,
       "liveClanciCount": 381,
-      "bazaNn": "NN 91/96, 68/98, 137/99, 22/00, 73/00, 129/00, 114/01, 79/06, 141/06, 146/08, 38/09, 153/09, 143/12, 152/14, 81/15, 94/17",
+      "bazaNn": "NN 91/96, 68/98, 137/99, 22/00, 73/00, 129/00, 114/01, 79/06, 141/06, 146/08, 38/09, 153/09, 143/12, 152/14, 81/15, 94/17, 52/25",
       "liveNn": "NN 91/96, 68/98, 137/99, 22/00, 73/00, 129/00, 114/01, 79/06, 141/06, 146/08, 38/09, 153/09, 143/12, 152/14, 81/15, 94/17, 52/25",
       "naSnaziOd": "",
-      "missingNn": [
-        "52/25"
-      ],
+      "missingNn": [],
       "extraInBazaNn": [],
       "articleCountMismatch": true,
-      "status": "ZASTARJELO",
-      "napomena": "Dostupne nove izmjene u NN: NN 52/25",
+      "status": "AZURNO",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 403 čl., zakon.hr: 381 čl.)",
       "provjeraUrl": "https://www.zakon.hr/z/241/zakon-o-vlasnistvu-i-drugim-stvarnim-pravima",
       "canAutoSync": true
     },
@@ -419,19 +411,16 @@
     {
       "kratica": "ZZK",
       "naziv": "Zakon o zemljišnim knjigama",
-      "dbClanciCount": 252,
+      "dbClanciCount": 256,
       "liveClanciCount": 175,
-      "bazaNn": "NN 63/19, 128/22",
+      "bazaNn": "NN 63/19, 128/22, 155/23, 127/24",
       "liveNn": "NN 63/19, 128/22, 155/23, 127/24",
       "naSnaziOd": "na snazi od 12.11.2024.",
-      "missingNn": [
-        "155/23",
-        "127/24"
-      ],
+      "missingNn": [],
       "extraInBazaNn": [],
       "articleCountMismatch": true,
-      "status": "ZASTARJELO",
-      "napomena": "Dostupne nove izmjene u NN: NN 155/23, 127/24",
+      "status": "AZURNO",
+      "napomena": "Propis je usklađen s važećim objavama u Narodnim novinama (u bazi: 256 čl., zakon.hr: 175 čl.)",
       "provjeraUrl": "https://www.zakon.hr/z/103/zakon-o-zemljisnim-knjigama",
       "canAutoSync": true
     },

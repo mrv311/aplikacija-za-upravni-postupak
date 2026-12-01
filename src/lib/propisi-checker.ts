@@ -14,6 +14,7 @@ import { readCustomPropisi } from '@/lib/propisi-custom-store';
 
 const SB_STATUS_KEY = 'PROPISI_STATUS_REPORT';
 const SB_STATUS_CATEGORY = 'SYSTEM_PROPISI_STATUS';
+const SB_NN_OVERRIDES_KEY = 'PROPISI_NN_OVERRIDES';
 const FETCH_TIMEOUT_MS = 12000;
 const CHECK_CONCURRENCY = 6;
 
@@ -490,8 +491,15 @@ async function checkSinglePropis(
     }
   }
 
+  // Auto-sync je siguran za slobodne zakone (law_page) ili nezaštićene podzakonske stranice koje stvarno vraćaju većinu članaka
+  const hasUsableLiveText =
+    source.type === 'law_page'
+      ? liveClanciCount === null || liveClanciCount >= 5
+      : liveClanciCount !== null &&
+        liveClanciCount >= Math.max(5, Math.floor(dbClanciCount * 0.5));
   const canAutoSync =
-    source.type === 'law_page' || source.type === 'podzakonski_page' || Boolean(source.fullTextUrl);
+    (source.type === 'law_page' || source.type === 'podzakonski_page' || Boolean(source.fullTextUrl)) &&
+    hasUsableLiveText;
 
   return {
     result: {
@@ -579,13 +587,113 @@ async function saveStoredPropisiStatus(report: PropisiStatusFile): Promise<void>
   }
 }
 
+export async function readPropisiNnOverrides(): Promise<Record<string, string>> {
+  let fileOverrides: Record<string, string> = {};
+  const overridePath = path.join(process.cwd(), 'src', 'data', 'propisi-nn-overrides.json');
+  try {
+    const raw = await fs.readFile(overridePath, 'utf-8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      fileOverrides = parsed as Record<string, string>;
+    }
+  } catch {
+    fileOverrides = {};
+  }
+
+  try {
+    const db = getDb();
+    const { data, error } = await db
+      .from('pravna_praksa')
+      .select('sadrzaj')
+      .eq('naslov', SB_NN_OVERRIDES_KEY)
+      .maybeSingle();
+
+    if (!error && data?.sadrzaj) {
+      const dbOverrides = JSON.parse(data.sadrzaj) as Record<string, string>;
+      if (dbOverrides && typeof dbOverrides === 'object') {
+        return { ...fileOverrides, ...dbOverrides };
+      }
+    }
+  } catch (err: any) {
+    console.warn(`Supabase readPropisiNnOverrides fallback na lokalno: ${err?.message || err}`);
+  }
+
+  return fileOverrides;
+}
+
+export async function upsertPropisNnOverride(
+  naziv: string,
+  nn: string
+): Promise<Record<string, string>> {
+  const cleanNaziv = naziv.trim();
+  const cleanNn = nn.trim();
+  const current = await readPropisiNnOverrides();
+  if (!cleanNaziv || !cleanNn) return current;
+
+  const next: Record<string, string> = {
+    ...current,
+    [cleanNaziv]: cleanNn,
+  };
+  const jsonText = JSON.stringify(next, null, 2);
+
+  try {
+    const db = getDb();
+    const { data: existing } = await db
+      .from('pravna_praksa')
+      .select('id')
+      .eq('naslov', SB_NN_OVERRIDES_KEY)
+      .maybeSingle();
+
+    if (existing?.id) {
+      await db
+        .from('pravna_praksa')
+        .update({ sadrzaj: jsonText, kategorija: SB_STATUS_CATEGORY })
+        .eq('id', existing.id);
+    } else {
+      await db.from('pravna_praksa').insert({
+        naslov: SB_NN_OVERRIDES_KEY,
+        kategorija: SB_STATUS_CATEGORY,
+        sadrzaj: jsonText,
+      });
+    }
+  } catch (err: any) {
+    console.warn(`Neuspješno spremanje NN override-a u Supabase: ${err?.message || err}`);
+  }
+
+  try {
+    const overridePath = path.join(process.cwd(), 'src', 'data', 'propisi-nn-overrides.json');
+    await fs.mkdir(path.dirname(overridePath), { recursive: true });
+    await fs.writeFile(overridePath, jsonText, 'utf-8');
+  } catch {
+    // EROFS na Vercelu je očekivan
+  }
+
+  return next;
+}
+
+export function getCheckUrlForPropis(propis: PropisDef): string | null {
+  const source = resolveCheckSource(propis);
+  if (!source) return propis.url || null;
+  return source.fullTextUrl || source.url;
+}
+
 export async function runPropisiCheck(): Promise<PropisiStatusFile> {
-  const [dbCounts, customPropisi] = await Promise.all([fetchDbCounts(), readCustomPropisi()]);
+  const [dbCounts, customPropisi, nnOverrides] = await Promise.all([
+    fetchDbCounts(),
+    readCustomPropisi(),
+    readPropisiNnOverrides(),
+  ]);
   const totalInDb = Object.values(dbCounts).reduce((a, b) => a + b, 0);
 
+  const builtInWithOverrides: PropisDef[] = PROPISI_LIST.map((p) =>
+    nnOverrides[p.naziv] ? { ...p, nn: nnOverrides[p.naziv] } : p
+  );
+
   const allPropisi: PropisDef[] = [
-    ...PROPISI_LIST,
-    ...customPropisi.filter((cp) => !PROPISI_LIST.some((p) => p.naziv === cp.naziv)),
+    ...builtInWithOverrides,
+    ...customPropisi
+      .filter((cp) => !PROPISI_LIST.some((p) => p.naziv === cp.naziv))
+      .map((cp) => (nnOverrides[cp.naziv] ? { ...cp, nn: nnOverrides[cp.naziv] } : cp)),
   ];
 
   // Per-run cache: svaka ručna provjera uvijek povlači svježi HTML sa zakon.hr

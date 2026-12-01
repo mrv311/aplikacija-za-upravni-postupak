@@ -15,6 +15,8 @@ import {
   ShieldCheck,
   Loader2,
   Globe,
+  Download,
+  Check,
 } from 'lucide-react';
 import type { PropisiStatusFile, PropisCheckStatus } from '@/lib/propisi-checker';
 import type { PropisiFeedback } from './PropisiStatusCard';
@@ -24,7 +26,10 @@ interface PropisiStatusModalProps {
   onClose: () => void;
   status: PropisiStatusFile | null;
   isRefreshing: boolean;
+  syncingKey: string | null;
   onRefresh: () => Promise<void>;
+  onSyncPropis: (kratica: string) => Promise<void>;
+  onAcknowledgeNn: (naziv: string, liveNn: string, kratica: string) => Promise<void>;
   feedback: PropisiFeedback | null;
 }
 
@@ -40,7 +45,10 @@ export function PropisiStatusModal({
   onClose,
   status,
   isRefreshing,
+  syncingKey,
   onRefresh,
+  onSyncPropis,
+  onAcknowledgeNn,
   feedback,
 }: PropisiStatusModalProps) {
   const sortedResults = useMemo(() => {
@@ -154,8 +162,8 @@ export function PropisiStatusModal({
             {/* Quick action button inside banner */}
             <button
               onClick={onRefresh}
-              disabled={isRefreshing}
-              className={`shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-medium text-xs transition-all shadow-sm cursor-pointer ${
+              disabled={isRefreshing || Boolean(syncingKey)}
+              className={`shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-medium text-xs transition-all shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                 allUpToDate
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white disabled:bg-emerald-400'
                   : 'bg-amber-600 hover:bg-amber-700 text-white disabled:bg-amber-400'
@@ -329,15 +337,58 @@ export function PropisiStatusModal({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+                      <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center flex-wrap justify-end">
                         <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                           {r.dbClanciCount} čl.
                         </span>
                         {isOutdated ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800">
-                            <AlertTriangle className="w-3 h-3 text-red-600 dark:text-red-400" />
-                            <span>Nova NN izmjena</span>
-                          </span>
+                          <>
+                            {r.canAutoSync ? (
+                              <button
+                                type="button"
+                                onClick={() => onSyncPropis(r.kratica)}
+                                disabled={isRefreshing || Boolean(syncingKey)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                                title="Preuzmi najnoviji pročišćeni tekst sa zakon.hr i ažuriraj bazu"
+                              >
+                                {syncingKey === r.kratica ? (
+                                  <>
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                    <span>Ažuriram...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Download className="w-3 h-3" />
+                                    <span>Prihvati izmjene</span>
+                                  </>
+                                )}
+                              </button>
+                            ) : r.liveNn ? (
+                              <button
+                                type="button"
+                                onClick={() => onAcknowledgeNn(r.naziv, r.liveNn, r.kratica)}
+                                disabled={isRefreshing || Boolean(syncingKey)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                                title="Potvrdi važeću NN oznaku ako je tekst propisa već ažuriran u bazi"
+                              >
+                                {syncingKey === r.kratica ? (
+                                  <>
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                    <span>Spremam...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Check className="w-3 h-3" />
+                                    <span>Potvrdi NN</span>
+                                  </>
+                                )}
+                              </button>
+                            ) : null}
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800">
+                              <AlertTriangle className="w-3 h-3 text-red-600 dark:text-red-400" />
+                              <span>Nova NN izmjena</span>
+                            </span>
+                          </>
                         ) : isWarning ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                             <AlertCircle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
@@ -381,7 +432,7 @@ export function PropisiStatusModal({
             </button>
             <button
               onClick={onRefresh}
-              disabled={isRefreshing}
+              disabled={isRefreshing || Boolean(syncingKey)}
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
             >
               {isRefreshing ? (

@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { PropisiTable, ClanakItem } from './PropisiTable';
-import { readStoredPropisiStatus } from '@/lib/propisi-checker';
+import { readStoredPropisiStatus, readPropisiNnOverrides } from '@/lib/propisi-checker';
 import { readCustomPropisi, readPropisiStructure } from '@/lib/propisi-custom-store';
 import { PropisiStatusCard } from '@/components/propisi/PropisiStatusCard';
 import { Scale } from 'lucide-react';
@@ -13,9 +13,10 @@ export default async function PropisiPage() {
   let from = 0;
   const batchSize = 1000;
   let fetchError: string | null = null;
-  const [structureMap, customPropisi] = await Promise.all([
+  const [structureMap, customPropisi, nnOverrides] = await Promise.all([
     readPropisiStructure(),
     readCustomPropisi(),
+    readPropisiNnOverrides(),
   ]);
 
   // Pokušaj najprije dohvatiti sa stupcima strukture, s automatskim povratom ako stupci još nisu migrirani u bazi
@@ -102,7 +103,11 @@ export default async function PropisiPage() {
           Greška pri dohvaćanju baze propisa: {fetchError}
         </div>
       ) : (
-        <PropisiTable articles={allArticles} customPropisi={customPropisi} />
+        <PropisiTable
+          articles={allArticles}
+          customPropisi={customPropisi}
+          nnOverrides={nnOverrides}
+        />
       )}
     </div>
   );

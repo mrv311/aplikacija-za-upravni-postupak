@@ -1,10 +1,16 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { runPropisiCheck, readStoredPropisiStatus, PropisiStatusFile } from '@/lib/propisi-checker';
+import {
+  runPropisiCheck,
+  readStoredPropisiStatus,
+  upsertPropisNnOverride,
+  getCheckUrlForPropis,
+  PropisiStatusFile,
+} from '@/lib/propisi-checker';
 import { supabaseServer } from '@/lib/supabase-server';
 import { supabase as supabaseClient } from '@/lib/supabase';
-import { PROPISI_MAP, type PropisDef } from '@/lib/propisi-config';
+import { PROPISI_LIST, PROPISI_MAP, type PropisDef } from '@/lib/propisi-config';
 import {
   fetchPropisFromUrl,
   parsePlainTextPropis,
@@ -15,6 +21,7 @@ import {
   type ParsedPropisArticle,
 } from '@/lib/propisi-importer';
 import {
+  readCustomPropisi,
   upsertCustomPropis,
   removeCustomPropis,
   removePropisStructure,
@@ -235,20 +242,24 @@ export async function confirmPublishPropisAction(payload: PublishPropisPayload):
       replaceExisting: Boolean(payload.replaceExisting),
     });
 
-    // Ako propis nije u ugrađenoj listi PROPISI_MAP, spremi njegove metapodatke u custom-propisi.json
+    // Ako propis nije u ugrađenoj listi PROPISI_MAP, spremi njegove metapodatke u custom-propisi.json;
+    // ako jest ugrađeni propis i unesena je NN oznaka, spremi NN override kako bi provjera ažurnosti odmah vidjela novu verziju
+    const cleanNn = (payload.nn || '').trim();
     if (!PROPISI_MAP[naziv]) {
       await upsertCustomPropis({
         naziv,
         kratica: kratica || inferKraticaFromTitle(naziv, payload.tip || 'Zakon'),
         podrucje: payload.podrucje || 'Opći upravni propisi',
         tip: payload.tip || 'Zakon',
-        nn: (payload.nn || '').trim(),
+        nn: cleanNn,
         izvor: payload.url?.includes('zakon.hr') ? 'zakon.hr' : 'lokalno',
         url: payload.url?.trim() || undefined,
         opis: (payload.opis || '').trim() || undefined,
         custom: true,
         addedAt: new Date().toISOString(),
       });
+    } else if (cleanNn) {
+      await upsertPropisNnOverride(naziv, cleanNn);
     }
 
     revalidatePath('/propisi');
@@ -265,6 +276,170 @@ export async function confirmPublishPropisAction(payload: PublishPropisPayload):
   } catch (err: any) {
     console.error('confirmPublishPropisAction Error:', err);
     return { error: err.message || 'Neočekivana greška prilikom spremanja propisa u bazu.' };
+  }
+}
+
+export interface SyncPropisResult {
+  success: boolean;
+  status?: PropisiStatusFile;
+  savedCount?: number;
+  deletedCount?: number;
+  nn?: string;
+  message?: string;
+  error?: string;
+}
+
+/**
+ * Automatsko prihvaćanje i sinkronizacija novih NN izmjena za pojedini propis sa zakon.hr
+ * (dohvaća najnoviji pročišćeni tekst, generira 768-dim vektore, ažurira Supabase 'zakoni',
+ * sprema novu NN oznaku i ponovno osvježava status ažurnosti).
+ */
+export async function syncPropisFromZakonHrAction(
+  kraticaOrNaziv: string
+): Promise<SyncPropisResult> {
+  const key = (kraticaOrNaziv || '').trim();
+  if (!key) {
+    return { success: false, error: 'Nije naveden propis za ažuriranje.' };
+  }
+
+  try {
+    const customPropisi = await readCustomPropisi();
+    const allPropisi: PropisDef[] = [
+      ...PROPISI_LIST,
+      ...customPropisi.filter((cp) => !PROPISI_LIST.some((p) => p.naziv === cp.naziv)),
+    ];
+
+    const propis = allPropisi.find(
+      (p) =>
+        p.kratica.toLowerCase() === key.toLowerCase() ||
+        p.naziv.toLowerCase() === key.toLowerCase()
+    );
+
+    if (!propis) {
+      return { success: false, error: `Propis "${key}" nije pronađen u katalogu.` };
+    }
+
+    const sourceUrl = getCheckUrlForPropis(propis);
+    if (!sourceUrl || /cms\.htm\?id=/i.test(sourceUrl)) {
+      return {
+        success: false,
+        error: `Propis "${propis.kratica}" nema izravnu poveznicu na pročišćeni tekst za automatsko ažuriranje.`,
+      };
+    }
+
+    const parsed = await fetchPropisFromUrl(sourceUrl);
+    if (!parsed.articles || parsed.articles.length < 5) {
+      return {
+        success: false,
+        error: `Na portalu zakon.hr nije dostupan cjeloviti tekst za ${propis.kratica} (dohvaćeno samo ${parsed.articles?.length ?? 0} članaka). Postojeći tekst u bazi je sačuvan.`,
+      };
+    }
+
+    // Zaštita od prepisivanja cjelovitog lokalnog propisa skraćenim (paywall) pregledom sa zakon.hr
+    const { count: existingCount } = await db
+      .from('zakoni')
+      .select('id', { count: 'exact', head: true })
+      .eq('naziv_zakona', propis.naziv);
+
+    if ((existingCount ?? 0) > 10 && parsed.articles.length < Math.floor((existingCount ?? 0) * 0.5)) {
+      return {
+        success: false,
+        error: `Portal zakon.hr vratio je nepotpun tekst za ${propis.kratica} (${parsed.articles.length} od ${existingCount} članaka — vjerojatno je zaključan za pretplatnike). Postojeći članci u bazi nisu dirani.`,
+      };
+    }
+
+    const { savedCount, deletedCount } = await embedAndSavePropisToDb({
+      naziv: propis.naziv,
+      articles: parsed.articles,
+      replaceExisting: true,
+    });
+
+    const newNn = (parsed.nn || '').trim();
+    if (newNn) {
+      await upsertPropisNnOverride(propis.naziv, newNn);
+      if (!PROPISI_MAP[propis.naziv]) {
+        const existingCustom = customPropisi.find((cp) => cp.naziv === propis.naziv);
+        if (existingCustom) {
+          await upsertCustomPropis({
+            ...existingCustom,
+            nn: newNn,
+          });
+        }
+      }
+    }
+
+    const updatedStatus = await runPropisiCheck();
+
+    revalidatePath('/propisi');
+    revalidatePath('/savjetnik');
+    revalidatePath('/izrada-propisa');
+    revalidatePath('/');
+
+    return {
+      success: true,
+      status: updatedStatus,
+      savedCount,
+      deletedCount,
+      nn: newNn || undefined,
+      message: `${propis.kratica} (${propis.naziv}) uspješno je ažuriran u bazi (${savedCount} članaka${newNn ? `, ${newNn}` : ''}).`,
+    };
+  } catch (err: any) {
+    console.error('syncPropisFromZakonHrAction Error:', err);
+    return {
+      success: false,
+      error: err?.message || 'Neočekivana greška prilikom sinkronizacije propisa sa zakon.hr.',
+    };
+  }
+}
+
+/**
+ * Potvrđuje NN oznaku u evidenciji kada je pročišćeni tekst propisa već ažuriran u bazi
+ * (npr. kod lokalno unesenih ili paywallom zaštićenih podzakonskih propisa).
+ */
+export async function acknowledgePropisNnAction(
+  nazivPropisa: string,
+  liveNn: string
+): Promise<SyncPropisResult> {
+  const cleanNaziv = (nazivPropisa || '').trim();
+  const cleanNn = (liveNn || '').trim();
+
+  if (!cleanNaziv || !cleanNn) {
+    return { success: false, error: 'Nedostaje naziv propisa ili važeća NN oznaka.' };
+  }
+
+  try {
+    await upsertPropisNnOverride(cleanNaziv, cleanNn);
+
+    if (!PROPISI_MAP[cleanNaziv]) {
+      const customPropisi = await readCustomPropisi();
+      const existingCustom = customPropisi.find((cp) => cp.naziv === cleanNaziv);
+      if (existingCustom) {
+        await upsertCustomPropis({
+          ...existingCustom,
+          nn: cleanNn,
+        });
+      }
+    }
+
+    const updatedStatus = await runPropisiCheck();
+
+    revalidatePath('/propisi');
+    revalidatePath('/savjetnik');
+    revalidatePath('/izrada-propisa');
+    revalidatePath('/');
+
+    return {
+      success: true,
+      status: updatedStatus,
+      nn: cleanNn,
+      message: `NN oznaka za "${cleanNaziv}" ažurirana je na ${cleanNn}.`,
+    };
+  } catch (err: any) {
+    console.error('acknowledgePropisNnAction Error:', err);
+    return {
+      success: false,
+      error: err?.message || 'Greška pri potvrđivanju NN oznake propisa.',
+    };
   }
 }
 
