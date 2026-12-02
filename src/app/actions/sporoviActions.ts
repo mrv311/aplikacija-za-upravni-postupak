@@ -230,6 +230,8 @@ async function syncDisputeOutcomeToLinkedZupPredmet(params: {
 export interface SporoviStats {
   total: number;
   uTijeku: number;
+  predVusrh: number;
+  cekaOdgovorNaZalbu: number;
   hitni: number;
   istekli: number;
   danasIKriticno: number;
@@ -260,6 +262,8 @@ export async function getUpravniSporoviAction(forceRefresh = false): Promise<{
     const stats: SporoviStats = {
       total: sporovi.length,
       uTijeku: 0,
+      predVusrh: 0,
+      cekaOdgovorNaZalbu: 0,
       hitni: 0,
       istekli: 0,
       danasIKriticno: 0,
@@ -281,7 +285,15 @@ export async function getUpravniSporoviAction(forceRefresh = false): Promise<{
         continue; // Discard from active stats
       }
 
-      if (s.isPresudeno && !s.cekaAktPoPresudi) {
+      if (s.isPredVusrh) {
+        stats.predVusrh++;
+        if (s.cekaOdgovorNaZalbu) {
+          stats.cekaOdgovorNaZalbu++;
+        }
+      }
+
+      const isKonacnoRijeseno = Boolean(s.isPresudeno && !s.cekaAktPoPresudi && !s.isPredVusrh);
+      if (isKonacnoRijeseno) {
         stats.presudeni++;
       } else {
         stats.uTijeku++;
@@ -292,7 +304,9 @@ export async function getUpravniSporoviAction(forceRefresh = false): Promise<{
       }
 
       const isHitno = ['isteklo', 'danas', 'kriticno', 'hitno'].includes(s.hitnost);
-      const isPendingAction = !s.isPresudeno ? !s.isOdgovoreno : !!s.cekaAktPoPresudi;
+      const isPendingAction = !s.isPresudeno
+        ? !s.isOdgovoreno
+        : Boolean(s.cekaAktPoPresudi || s.cekaOdgovorNaZalbu);
       if (isHitno && isPendingAction) {
         stats.hitni++;
         if (s.hitnost === 'isteklo') {
@@ -340,6 +354,8 @@ export async function getUpravniSporoviAction(forceRefresh = false): Promise<{
       stats: {
         total: 0,
         uTijeku: 0,
+        predVusrh: 0,
+        cekaOdgovorNaZalbu: 0,
         hitni: 0,
         istekli: 0,
         danasIKriticno: 0,
@@ -545,9 +561,10 @@ export async function applyImportedPacketToSporAction(payload: {
 }): Promise<{
   success: boolean;
   updatedSpor?: UpravniSpor;
-  previousStatus?: 'u_radu' | 'rijeseno';
-  newStatus?: 'u_radu' | 'rijeseno';
+  previousStatus?: 'u_radu' | 'pred_vusrh' | 'rijeseno';
+  newStatus?: 'u_radu' | 'pred_vusrh' | 'rijeseno';
   movedToResolved?: boolean;
+  movedToVusrh?: boolean;
   rjesavateljStats?: OfficialSporStats | null;
   zupPredmetUpdated?: boolean;
   error?: string;
@@ -570,8 +587,11 @@ export async function applyImportedPacketToSporAction(payload: {
       };
     }
 
-    const previousStatus: 'u_radu' | 'rijeseno' =
-      existing.isPresudeno && !existing.cekaAktPoPresudi ? 'rijeseno' : 'u_radu';
+    const previousStatus: 'u_radu' | 'pred_vusrh' | 'rijeseno' = existing.isPredVusrh
+      ? 'pred_vusrh'
+      : existing.isPresudeno && !existing.cekaAktPoPresudi
+      ? 'rijeseno'
+      : 'u_radu';
 
     // Pametno spajanje napomene (čuvamo postojeće bilješke bez dupliranja)
     let finalNapomena = existing.vrijednostNapomena || '';
@@ -671,10 +691,11 @@ export async function applyImportedPacketToSporAction(payload: {
         (existing.poslovniBroj && s.poslovniBroj === existing.poslovniBroj)
     );
 
-    const newStatus: 'u_radu' | 'rijeseno' =
-      updatedSpor && updatedSpor.isPresudeno && !updatedSpor.cekaAktPoPresudi
-        ? 'rijeseno'
-        : 'u_radu';
+    const newStatus: 'u_radu' | 'pred_vusrh' | 'rijeseno' = updatedSpor?.isPredVusrh
+      ? 'pred_vusrh'
+      : updatedSpor && updatedSpor.isPresudeno && !updatedSpor.cekaAktPoPresudi
+      ? 'rijeseno'
+      : 'u_radu';
 
     const rjesavateljIme = updatedSpor?.rjesavatelj || overridePatch.rjesavatelj || '';
     const rjesavateljStats = rjesavateljIme
@@ -683,15 +704,18 @@ export async function applyImportedPacketToSporAction(payload: {
 
     // Ažuriraj i povezani ZUP predmet u Supabaseu ako postoji
     const zupId = payload.povezaniZupPredmetId || existing.povezanoRjesenje?.predmetId;
+    const ishodForZup =
+      updatedSpor?.isPredVusrh
+        ? `${overridePatch.presudaTroskovi || updatedSpor.presudaTroskovi || 'Presuđeno I. st.'} (Žalba pred VUSRH u tijeku)`
+        : overridePatch.visokiUpravniSud ||
+          overridePatch.presudaTroskovi ||
+          updatedSpor?.presudaTroskovi ||
+          '';
     const zupPredmetUpdated = await syncDisputeOutcomeToLinkedZupPredmet({
       predmetId: zupId,
       poslovniBroj: updatedSpor?.poslovniBroj || existing.poslovniBroj,
       sud: updatedSpor?.sud || existing.sud,
-      ishod:
-        overridePatch.visokiUpravniSud ||
-        overridePatch.presudaTroskovi ||
-        updatedSpor?.presudaTroskovi ||
-        '',
+      ishod: ishodForZup,
       datumPresude: payload.datumPresude || overridePatch.datumZapPresude,
     });
 
@@ -704,7 +728,8 @@ export async function applyImportedPacketToSporAction(payload: {
       updatedSpor,
       previousStatus,
       newStatus,
-      movedToResolved: previousStatus === 'u_radu' && newStatus === 'rijeseno',
+      movedToResolved: previousStatus !== 'rijeseno' && newStatus === 'rijeseno',
+      movedToVusrh: newStatus === 'pred_vusrh',
       rjesavateljStats,
       zupPredmetUpdated,
     };

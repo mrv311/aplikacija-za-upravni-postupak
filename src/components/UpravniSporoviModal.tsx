@@ -57,7 +57,7 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
   const [searchQuery, setSearchQuery] = useState('');
   const [sudFilter, setSudFilter] = useState('sve');
   const [statusFilter, setStatusFilter] = useState<
-    'sve' | 'u_radu' | 'hitno' | 'sutnja' | 'troskovi' | 'troskovi_zuto' | 'troskovi_smedje' | 'troskovi_rijeseno' | 'troskovi_sve' | 'rijeseno' | 'uklonjeno'
+    'sve' | 'u_radu' | 'vus_u_tijeku' | 'hitno' | 'sutnja' | 'troskovi' | 'troskovi_zuto' | 'troskovi_smedje' | 'troskovi_rijeseno' | 'troskovi_sve' | 'rijeseno' | 'uklonjeno'
   >('u_radu');
   const [rjesavateljFilter, setRjesavateljFilter] = useState('sve');
   const [sporoviSort, setSporoviSort] = useState<'novi' | 'stari' | 'rok' | 'stranka' | 'sud'>('novi');
@@ -313,6 +313,7 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
           s.sud.toLowerCase().includes(q) ||
           (s.presudaTroskovi && s.presudaTroskovi.toLowerCase().includes(q)) ||
           (s.zalbaPresuda && s.zalbaPresuda.toLowerCase().includes(q)) ||
+          (s.visokiUpravniSud && s.visokiUpravniSud.toLowerCase().includes(q)) ||
           (s.aktUpIiPoPresudi && s.aktUpIiPoPresudi.toLowerCase().includes(q)) ||
           (s.vrijednostNapomena && s.vrijednostNapomena.toLowerCase().includes(q)) ||
           (s.troskoviInfo?.iznos && s.troskoviInfo.iznos.toLowerCase().includes(q)) ||
@@ -344,10 +345,12 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
 
       // Status filter
       if (statusFilter === 'u_radu') {
-        if (s.isPresudeno && !s.cekaAktPoPresudi) return false;
+        if (s.isPresudeno && !s.cekaAktPoPresudi && !s.isPredVusrh) return false;
+      } else if (statusFilter === 'vus_u_tijeku') {
+        if (!s.isPredVusrh) return false;
       } else if (statusFilter === 'hitno') {
         if (!['isteklo', 'danas', 'kriticno', 'hitno'].includes(s.hitnost)) return false;
-        if (s.isPresudeno && !s.cekaAktPoPresudi) return false;
+        if (s.isPresudeno && !s.cekaAktPoPresudi && !s.cekaOdgovorNaZalbu) return false;
       } else if (statusFilter === 'sutnja') {
         if (!s.isSutnjaUprave) return false;
       } else if (statusFilter === 'troskovi' || statusFilter === 'troskovi_zuto') {
@@ -371,7 +374,7 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
       } else if (statusFilter === 'troskovi_sve') {
         if (!s.troskoviInfo?.imaTroskova) return false;
       } else if (statusFilter === 'rijeseno') {
-        if (!s.isPresudeno || s.cekaAktPoPresudi) return false;
+        if (!s.isPresudeno || s.cekaAktPoPresudi || s.isPredVusrh) return false;
       }
 
       return true;
@@ -407,14 +410,14 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
     return list;
   }, [sporovi, searchQuery, sudFilter, statusFilter, rjesavateljFilter, sporoviSort]);
 
-  // Radar hitni sporovi (sorted by deadline urgency, bez uklonjenih - uključujući predmete gdje Ministarstvo mora donijeti rješenje po presudi)
+  // Radar hitni sporovi (sorted by deadline urgency, bez uklonjenih - uključujući donošenje rješenja po presudi i odgovor na žalbu VUSRH)
   const radarSporovi = useMemo(() => {
     return sporovi
       .filter(
         (s) =>
           !s.isDismissed &&
           ['isteklo', 'danas', 'kriticno', 'hitno', 'u_roku'].includes(s.hitnost) &&
-          (!s.isPresudeno || s.cekaAktPoPresudi)
+          (!s.isPresudeno || s.cekaAktPoPresudi || s.cekaOdgovorNaZalbu)
       )
       .sort((a, b) => (a.danaDoRoka ?? 999) - (b.danaDoRoka ?? 999));
   }, [sporovi]);
@@ -474,7 +477,7 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
         </div>
 
         {/* STATS STRIP / KPI BAR */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 px-6 py-3.5 bg-slate-50/40 dark:bg-slate-900/40 border-b border-slate-200/80 dark:border-slate-800/80 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 px-6 py-3.5 bg-slate-50/40 dark:bg-slate-900/40 border-b border-slate-200/80 dark:border-slate-800/80 text-xs">
           <div
             onClick={() => {
               setActiveTab('pregled');
@@ -491,6 +494,29 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
               <p className="text-lg font-bold text-blue-950 dark:text-blue-100">{stats?.uTijeku ?? 0}</p>
             </div>
             <Clock className="w-5 h-5 text-blue-500/70" />
+          </div>
+
+          <div
+            onClick={() => {
+              setActiveTab('pregled');
+              setStatusFilter('vus_u_tijeku');
+            }}
+            className={`cursor-pointer p-2.5 rounded-xl border flex items-center justify-between transition-colors ${
+              statusFilter === 'vus_u_tijeku' && activeTab === 'pregled'
+                ? 'border-purple-400 bg-purple-50/90 dark:bg-purple-950/50 shadow-xs'
+                : 'border-purple-200/80 dark:border-purple-900/60 bg-purple-50/50 dark:bg-purple-950/30 hover:bg-purple-50'
+            }`}
+          >
+            <div>
+              <p className="text-purple-700 dark:text-purple-300 font-semibold">Pred VUSRH (žalba)</p>
+              <p className="text-lg font-bold text-purple-950 dark:text-purple-100">{stats?.predVusrh ?? 0}</p>
+              <p className="text-2xs text-purple-600 dark:text-purple-400 font-medium">
+                {(stats?.cekaOdgovorNaZalbu ?? 0) > 0
+                  ? `⏳ ${stats?.cekaOdgovorNaZalbu} čeka odgovor`
+                  : 'čeka odluku VUSRH'}
+              </p>
+            </div>
+            <Scale className="w-5 h-5 text-purple-500/80 shrink-0" />
           </div>
 
           <div
@@ -647,6 +673,7 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
                     className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium"
                   >
                     <option value="u_radu">U radu / Čeka radnju ({stats?.uTijeku ?? 0})</option>
+                    <option value="vus_u_tijeku">⚖️ Pred VUSRH — žalba ({stats?.predVusrh ?? 0})</option>
                     <option value="hitno">Hitni rokovi (odgovor / rješenje) ({stats?.hitni ?? 0})</option>
                     <option value="troskovi_zuto">🟡 Troškovi za plaćanje / Čeka nalog ({stats?.troskoviZuto ?? 0})</option>
                     <option value="troskovi_rijeseno">🟢 Nalog poslan - plaćeno ({stats?.troskoviRijeseno ?? 0})</option>
@@ -844,6 +871,46 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
                                         </span>
                                       )}
                                     </div>
+                                  ) : spor.cekaOdgovorNaZalbu ? (
+                                    <div className="space-y-1">
+                                      <div className="p-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/60 border border-purple-300 dark:border-purple-700 shadow-2xs">
+                                        <div className="flex items-center gap-1 text-2xs font-bold text-purple-800 dark:text-purple-200">
+                                          <Scale className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                          <span>ROK ZA ODGOVOR NA ŽALBU (VUSRH):</span>
+                                        </div>
+                                        <p className="text-xs font-black text-purple-950 dark:text-purple-100 mt-0.5">
+                                          {spor.rokDatum || 'Hitno'}{' '}
+                                          <span className="text-2xs font-bold">
+                                            {spor.danaDoRoka === 0
+                                              ? '(DANAS ISTJEČE!)'
+                                              : spor.danaDoRoka !== null && spor.danaDoRoka !== undefined && spor.danaDoRoka < 0
+                                              ? `(ISTEKLO prije ${Math.abs(spor.danaDoRoka)} d)`
+                                              : spor.danaDoRoka !== null && spor.danaDoRoka !== undefined
+                                              ? `(još ${spor.danaDoRoka} d)`
+                                              : ''}
+                                          </span>
+                                        </p>
+                                      </div>
+                                      <p className="text-2xs text-slate-500 dark:text-slate-400 truncate max-w-[200px]" title={spor.zalbaPresuda}>
+                                        {spor.zalbaPresuda || 'Čeka se odgovor na žalbu'}
+                                      </p>
+                                    </div>
+                                  ) : spor.isPredVusrh ? (
+                                    <div className="space-y-1">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-bold bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-200 border border-purple-300 dark:border-purple-700">
+                                        <Scale className="w-3 h-3" />
+                                        Pred VUSRH (žalba u tijeku)
+                                      </span>
+                                      <p
+                                        className="text-2xs text-slate-500 dark:text-slate-400 truncate max-w-[190px]"
+                                        title={spor.visokiUpravniSud || spor.zalbaPresuda}
+                                      >
+                                        {spor.visokiUpravniSud ||
+                                          (spor.zalbaPresuda && spor.zalbaPresuda.toLowerCase() !== 'da'
+                                            ? spor.zalbaPresuda
+                                            : 'Čeka se odluka VUSRH')}
+                                      </p>
+                                    </div>
                                   ) : (
                                     <>
                                       {spor.hitnost === 'isteklo' && (
@@ -924,6 +991,22 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
                                       </p>
                                       {spor.datumZapPresude && (
                                         <p className="text-2xs text-slate-400">Zaprimljeno: {spor.datumZapPresude}</p>
+                                      )}
+                                      {spor.isPredVusrh && (
+                                        <span
+                                          className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-2xs font-bold bg-purple-100 text-purple-900 dark:bg-purple-950 dark:text-purple-200 border border-purple-300 dark:border-purple-700"
+                                          title={spor.visokiUpravniSud || spor.zalbaPresuda}
+                                        >
+                                          ⚖️ Žalba na VUSRH — čeka odluku
+                                        </span>
+                                      )}
+                                      {spor.isVusrhOdluceno && spor.visokiUpravniSud && (
+                                        <p
+                                          className="text-2xs text-indigo-700 dark:text-indigo-300 font-medium truncate mt-0.5"
+                                          title={`VUSRH: ${spor.visokiUpravniSud}`}
+                                        >
+                                          VUSRH: {spor.visokiUpravniSud}
+                                        </p>
                                       )}
                                       {spor.cekaAktPoPresudi && (
                                         <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-2xs font-bold bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 border border-amber-300">
@@ -1169,16 +1252,75 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
                                             </div>
 
                                             <div className="space-y-1">
-                                              <label className="font-semibold text-slate-700 dark:text-slate-300">
-                                                Žalba na presudu / Visoki upravni sud (VUSRH):
+                                              <label className="font-semibold text-purple-800 dark:text-purple-300">
+                                                Žalba na presudu (izjavljena žalba / rok za odgovor):
                                               </label>
                                               <input
                                                 type="text"
                                                 value={editZalba}
                                                 onChange={(e) => setEditZalba(e.target.value)}
-                                                placeholder="npr. žalba podnesena VUSRH 15.11.2026."
-                                                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                                                placeholder="npr. Žalba tužitelja zaprimljena 2.12.2026. — rok za odgovor 17.12.2026."
+                                                className="w-full px-3 py-2 rounded-lg border border-purple-300 dark:border-purple-800 bg-purple-50/40 dark:bg-purple-950/25 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-purple-500"
                                               />
+                                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const todayStr = `${new Date().getDate()}.${new Date().getMonth() + 1}.${new Date().getFullYear()}.`;
+                                                    setEditZalba(`Žalba tužitelja zaprimljena ${todayStr}`);
+                                                    if (!editVus.trim()) setEditVus(`U tijeku pred VUSRH (žalba od ${todayStr})`);
+                                                  }}
+                                                  className="text-[10px] px-1.5 py-0.5 rounded bg-purple-100 hover:bg-purple-200 dark:bg-purple-900/50 text-purple-800 dark:text-purple-200 font-semibold cursor-pointer"
+                                                >
+                                                  + Žalba tužitelja (danas)
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const todayStr = `${new Date().getDate()}.${new Date().getMonth() + 1}.${new Date().getFullYear()}.`;
+                                                    setEditZalba((prev) =>
+                                                      prev.trim()
+                                                        ? `${prev.trim()} — odgovor na žalbu poslan ${todayStr}`
+                                                        : `Odgovor na žalbu poslan ${todayStr}`
+                                                    );
+                                                  }}
+                                                  className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200 font-semibold cursor-pointer"
+                                                >
+                                                  ✓ Odgovor na žalbu poslan
+                                                </button>
+                                              </div>
+                                            </div>
+
+                                            <div className="space-y-1">
+                                              <label className="font-semibold text-purple-800 dark:text-purple-300">
+                                                Visoki upravni sud RH (VUSRH — Usž broj / faza / odluka):
+                                              </label>
+                                              <input
+                                                type="text"
+                                                value={editVus}
+                                                onChange={(e) => setEditVus(e.target.value)}
+                                                placeholder="npr. U tijeku pred VUSRH ili Usž-1234/2026 — potvrđena presuda"
+                                                className="w-full px-3 py-2 rounded-lg border border-purple-300 dark:border-purple-800 bg-purple-50/40 dark:bg-purple-950/25 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                                              />
+                                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setEditVus('U tijeku pred VUSRH (čeka se odluka)')}
+                                                  className="text-[10px] px-1.5 py-0.5 rounded bg-purple-100 hover:bg-purple-200 dark:bg-purple-900/50 text-purple-800 dark:text-purple-200 font-semibold cursor-pointer"
+                                                >
+                                                  U tijeku pred VUSRH
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const todayStr = `${new Date().getDate()}.${new Date().getMonth() + 1}.${new Date().getFullYear()}.`;
+                                                    setEditVus(`${todayStr} potvrđena presuda US`);
+                                                  }}
+                                                  className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium cursor-pointer"
+                                                >
+                                                  Potvrđena presuda US
+                                                </button>
+                                              </div>
                                             </div>
 
                                             <div className="space-y-1">
@@ -1304,6 +1446,71 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
                                                 </div>
                                               </div>
                                             )}
+
+                                          {/* ŽALBENI POSTUPAK PRED VISOKIM UPRAVNIM SUDOM RH (VUSRH) */}
+                                          {spor.isPredVusrh && (
+                                            <div className="p-4 rounded-xl bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-50 dark:from-purple-950/45 dark:via-indigo-950/35 dark:to-purple-950/45 border-2 border-purple-400 dark:border-purple-700 space-y-2 shadow-xs">
+                                              <div className="flex items-center justify-between flex-wrap gap-2">
+                                                <div className="flex items-center gap-2">
+                                                  <span className="p-1.5 rounded-lg bg-purple-600 text-white shadow-xs">
+                                                    <Scale className="w-5 h-5" />
+                                                  </span>
+                                                  <div>
+                                                    <span className="text-xs font-black text-purple-950 dark:text-purple-100 uppercase tracking-wide">
+                                                      Žalbeni postupak pred Visokim upravnim sudom RH (VUSRH)
+                                                    </span>
+                                                    <p className="text-2xs text-purple-800 dark:text-purple-300">
+                                                      Prvostupanjska presuda nije pravomoćna — uložena je žalba i čeka se odluka VUSRH
+                                                    </p>
+                                                  </div>
+                                                </div>
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                  {spor.cekaOdgovorNaZalbu && (
+                                                    <span
+                                                      className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider ${
+                                                        spor.hitnost === 'danas'
+                                                          ? 'bg-rose-600 text-white animate-pulse shadow-xs'
+                                                          : spor.hitnost === 'isteklo'
+                                                          ? 'bg-rose-100 text-rose-900 border border-rose-400 dark:bg-rose-950 dark:text-rose-200'
+                                                          : 'bg-purple-600 text-white'
+                                                      }`}
+                                                    >
+                                                      {spor.rokDatum
+                                                        ? `⏳ Rok za odgovor na žalbu: ${spor.rokDatum}`
+                                                        : '⏳ Čeka se odgovor na žalbu'}
+                                                    </span>
+                                                  )}
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => startEditingSpor(spor)}
+                                                    className="flex items-center gap-1 text-xs px-3 py-1 rounded-lg font-bold bg-white dark:bg-slate-900 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-700 hover:bg-purple-50 shadow-2xs transition-colors cursor-pointer"
+                                                  >
+                                                    <Pencil className="w-3.5 h-3.5" />
+                                                    <span>Evidentiraj odgovor / odluku VUSRH</span>
+                                                  </button>
+                                                </div>
+                                              </div>
+                                              <div className="text-xs text-slate-800 dark:text-slate-200 bg-white/75 dark:bg-slate-900/60 p-2.5 rounded-lg border border-purple-200/80 dark:border-purple-900/50 flex flex-wrap gap-x-6 gap-y-1">
+                                                <p>
+                                                  <span className="text-slate-500">I. st. presuda:</span>{' '}
+                                                  <strong>{spor.presudaTroskovi || '-'}</strong>
+                                                  {spor.datumZapPresude ? ` (${spor.datumZapPresude})` : ''}
+                                                </p>
+                                                <p>
+                                                  <span className="text-slate-500">Žalba:</span>{' '}
+                                                  <strong className="text-purple-900 dark:text-purple-200">
+                                                    {spor.zalbaPresuda && spor.zalbaPresuda.toLowerCase() !== 'da'
+                                                      ? spor.zalbaPresuda
+                                                      : 'Izjavljena žalba na presudu'}
+                                                  </strong>
+                                                </p>
+                                                <p>
+                                                  <span className="text-slate-500">VUSRH status:</span>{' '}
+                                                  <strong>{spor.visokiUpravniSud || 'U tijeku pred VUSRH (čeka se odluka)'}</strong>
+                                                </p>
+                                              </div>
+                                            </div>
+                                          )}
 
                                           {/* HITNO UPOZORENJE ZA PREDMETE GDJE MINISTARSTVO MORA DONIJETI RJEŠENJE PO PRESUDI */}
                                           {spor.cekaAktPoPresudi && (
@@ -1472,7 +1679,22 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
                                             <div className="space-y-1 text-slate-700 dark:text-slate-300">
                                               <p><span className="text-slate-400">Odluka suda:</span> <strong>{spor.presudaTroskovi || 'Još nema presude (u radu)'}</strong></p>
                                               <p><span className="text-slate-400">Datum zaprimanja:</span> <strong>{spor.datumZapPresude || '-'}</strong></p>
-                                              <p><span className="text-slate-400">Žalba / VUSRH:</span> <strong>{spor.visokiUpravniSud || spor.zalbaPresuda || 'Nije podnesena / Pravomoćno'}</strong></p>
+                                              <p>
+                                                <span className="text-slate-400">Žalba na presudu:</span>{' '}
+                                                <strong className={spor.isPredVusrh ? 'text-purple-700 dark:text-purple-300' : ''}>
+                                                  {spor.zalbaPresuda || 'Nije podnesena / Pravomoćno'}
+                                                </strong>
+                                              </p>
+                                              <p>
+                                                <span className="text-slate-400">Visoki upravni sud (VUSRH):</span>{' '}
+                                                {spor.isPredVusrh ? (
+                                                  <strong className="text-purple-700 dark:text-purple-300">
+                                                    {spor.visokiUpravniSud || 'U tijeku pred VUSRH (čeka se odluka)'}
+                                                  </strong>
+                                                ) : (
+                                                  <strong>{spor.visokiUpravniSud || '-'}</strong>
+                                                )}
+                                              </p>
                                               {spor.cekaAktPoPresudi && (
                                                 <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 my-1 text-2xs space-y-0.5">
                                                   <p className="text-slate-500 dark:text-slate-400 font-semibold">Rok za drugostupanjsko rješenje:</p>
@@ -1625,6 +1847,8 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
                       className={`p-4 rounded-xl border bg-white dark:bg-slate-900 shadow-2xs space-y-2 hover:border-indigo-300 transition-colors ${
                         spor.cekaAktPoPresudi
                           ? 'border-2 border-rose-400 dark:border-rose-700 bg-rose-50/20 dark:bg-rose-950/20'
+                          : spor.cekaOdgovorNaZalbu
+                          ? 'border-2 border-purple-400 dark:border-purple-700 bg-purple-50/20 dark:bg-purple-950/20'
                           : 'border-slate-200 dark:border-slate-800'
                       }`}
                     >
@@ -1686,6 +1910,20 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
                               {spor.datumZapPresude && ` (zaprimljeno: ${spor.datumZapPresude})`}
                             </p>
                           </>
+                        ) : spor.cekaOdgovorNaZalbu ? (
+                          <>
+                            <p className="text-purple-900 dark:text-purple-200 font-bold flex items-center gap-1.5">
+                              <Scale className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                              <span>Obveza: Odgovor na žalbu (Visoki upravni sud RH)</span>
+                            </p>
+                            <p><strong>Žalba:</strong> {spor.zalbaPresuda}</p>
+                            <p>
+                              <strong>Rok za odgovor na žalbu:</strong>{' '}
+                              <span className="font-extrabold text-purple-700 dark:text-purple-300">
+                                {spor.rokDatum || 'Hitno'}
+                              </span>
+                            </p>
+                          </>
                         ) : (
                           <p><strong>Evidencija:</strong> {spor.odgovorNaTuzbu || spor.aktUpIiPoPresudi || '-'}</p>
                         )}
@@ -1712,7 +1950,7 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
                           >
                             Prikaži u tablici →
                           </button>
-                          {spor.cekaAktPoPresudi && (
+                          {(spor.cekaAktPoPresudi || spor.cekaOdgovorNaZalbu) && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1721,10 +1959,18 @@ export default function UpravniSporoviModal({ isOpen, onClose }: UpravniSporoviM
                                 setSelectedSpor(spor);
                                 startEditingSpor(spor);
                               }}
-                              className="flex items-center gap-1 text-2xs px-2 py-0.5 rounded font-semibold bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 hover:bg-amber-100 transition-colors cursor-pointer"
+                              className={`flex items-center gap-1 text-2xs px-2 py-0.5 rounded font-semibold border transition-colors cursor-pointer ${
+                                spor.cekaOdgovorNaZalbu
+                                  ? 'bg-purple-50 dark:bg-purple-950 text-purple-800 dark:text-purple-200 border-purple-300 dark:border-purple-700 hover:bg-purple-100'
+                                  : 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700 hover:bg-amber-100'
+                              }`}
                             >
-                              <Pencil className="w-3 h-3 text-amber-700 dark:text-amber-300" />
-                              <span>✏️ Unesi doneseno rješenje</span>
+                              <Pencil className="w-3 h-3" />
+                              <span>
+                                {spor.cekaOdgovorNaZalbu
+                                  ? '✏️ Evidentiraj odgovor na žalbu'
+                                  : '✏️ Unesi doneseno rješenje'}
+                              </span>
                             </button>
                           )}
                         </div>

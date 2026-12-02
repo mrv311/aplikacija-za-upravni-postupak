@@ -43,7 +43,10 @@ interface EKomunikacijaImportPanelProps {
     mode: 'updated' | 'created';
     movedToResolved?: boolean;
   }) => void | Promise<void>;
-  onOpenSporInTable?: (spor: UpravniSpor, filterStatus: 'u_radu' | 'rijeseno' | 'sve') => void;
+  onOpenSporInTable?: (
+    spor: UpravniSpor,
+    filterStatus: 'u_radu' | 'vus_u_tijeku' | 'rijeseno' | 'sve'
+  ) => void;
   onFilterByRjesavatelj?: (rjesavatelj: string) => void;
   onOpenOdgovorModal?: (spor: UpravniSpor) => void;
   onBack?: () => void;
@@ -54,8 +57,9 @@ interface SaveSummary {
   spor: UpravniSpor;
   mode: 'updated' | 'created';
   movedToResolved: boolean;
-  previousStatus?: 'u_radu' | 'rijeseno';
-  newStatus: 'u_radu' | 'rijeseno';
+  movedToVusrh?: boolean;
+  previousStatus?: 'u_radu' | 'pred_vusrh' | 'rijeseno';
+  newStatus: 'u_radu' | 'pred_vusrh' | 'rijeseno';
   rjesavateljStats?: OfficialSporStats | null;
   zupPredmetUpdated?: boolean;
 }
@@ -155,6 +159,9 @@ export default function EKomunikacijaImportPanel({
     const q = targetSearch.toLowerCase().trim();
     const activeFirst = [...sporovi].filter((s) => !s.isDismissed);
     if (!q) {
+      if (extractedData?.tipPaketa === 'zalba_vus') {
+        return activeFirst.filter((s) => s.isPresudeno || s.isPredVusrh).slice(0, 15);
+      }
       return activeFirst.filter((s) => !s.isPresudeno || s.cekaAktPoPresudi).slice(0, 12);
     }
     return activeFirst
@@ -167,7 +174,7 @@ export default function EKomunikacijaImportPanel({
           (s.rjesavatelj || '').toLowerCase().includes(q)
       )
       .slice(0, 15);
-  }, [sporovi, targetSearch]);
+  }, [sporovi, targetSearch, extractedData?.tipPaketa]);
 
   const applyTargetSporContext = (target: UpravniSpor, data: ExtractedCourtCase | null) => {
     setSelectedTargetSpor(target);
@@ -186,6 +193,7 @@ export default function EKomunikacijaImportPanel({
       setFormPresuda(target.presudaTroskovi || data.presudaPodaci.presudaTekst);
       setFormDatumZapPresude(target.datumZapPresude || data.presudaPodaci.datumZapPresude);
       setFormVus(data.presudaPodaci.visokiUpravniSudTekst || data.presudaPodaci.presudaTekst);
+      setFormZalba(target.zalbaPresuda || '');
     } else if (data?.presudaPodaci) {
       setFormPresuda(data.presudaPodaci.presudaTekst);
       setFormDatumZapPresude(data.presudaPodaci.datumZapPresude);
@@ -193,13 +201,27 @@ export default function EKomunikacijaImportPanel({
         data.presudaPodaci.aktUpIiPoPresudiPredlog || target.aktUpIiPoPresudi || ''
       );
       setFormVus(target.visokiUpravniSud || '');
+      setFormZalba(target.zalbaPresuda || '');
+    } else if (data?.tipPaketa === 'zalba_vus') {
+      setFormPresuda(target.presudaTroskovi || '');
+      setFormDatumZapPresude(target.datumZapPresude || '');
+      setFormAktPoPresudi(target.aktUpIiPoPresudi || '');
+      setFormZalba(
+        data.zalbaPodaci?.zalbaPresudaTekst ||
+          `Žalba zaprimljena ${data.datumPreuzimanjaFormat}`
+      );
+      setFormVus(
+        data.zalbaPodaci?.visokiUpravniSudTekst ||
+          target.visokiUpravniSud ||
+          `U tijeku pred VUSRH (žalba od ${data.datumPreuzimanjaFormat})`
+      );
     } else {
       setFormPresuda(target.presudaTroskovi || '');
       setFormDatumZapPresude(target.datumZapPresude || '');
       setFormAktPoPresudi(target.aktUpIiPoPresudi || '');
       setFormVus(target.visokiUpravniSud || '');
+      setFormZalba(target.zalbaPresuda || '');
     }
-    setFormZalba(target.zalbaPresuda || '');
     setShowTargetPicker(false);
   };
 
@@ -259,9 +281,14 @@ export default function EKomunikacijaImportPanel({
       setFormDatumZapPresude(matched?.datumZapPresude || '');
       setFormAktPoPresudi(matched?.aktUpIiPoPresudi || '');
       setFormZalba(
-        matched?.zalbaPresuda || `Žalba zaprimljena ${data.datumPreuzimanjaFormat}`
+        data.zalbaPodaci?.zalbaPresudaTekst ||
+          `Žalba zaprimljena ${data.datumPreuzimanjaFormat}`
       );
-      setFormVus(matched?.visokiUpravniSud || '');
+      setFormVus(
+        data.zalbaPodaci?.visokiUpravniSudTekst ||
+          matched?.visokiUpravniSud ||
+          `U tijeku pred VUSRH (žalba od ${data.datumPreuzimanjaFormat})`
+      );
       setFormTroskoviNapomena('');
     } else {
       setFormPresuda(matched?.presudaTroskovi || '');
@@ -369,6 +396,7 @@ export default function EKomunikacijaImportPanel({
             spor: res.updatedSpor,
             mode: 'updated',
             movedToResolved: Boolean(res.movedToResolved),
+            movedToVusrh: Boolean(res.movedToVusrh),
             previousStatus: res.previousStatus,
             newStatus: res.newStatus || 'rijeseno',
             rjesavateljStats: res.rjesavateljStats,
@@ -421,12 +449,17 @@ export default function EKomunikacijaImportPanel({
       });
 
       if (res.success && res.newSpor) {
-        const isResolved = Boolean(res.newSpor.isPresudeno && !res.newSpor.cekaAktPoPresudi);
+        const newStatus: SaveSummary['newStatus'] = res.newSpor.isPredVusrh
+          ? 'pred_vusrh'
+          : res.newSpor.isPresudeno && !res.newSpor.cekaAktPoPresudi
+          ? 'rijeseno'
+          : 'u_radu';
         setSaveSummary({
           spor: res.newSpor,
           mode: 'created',
           movedToResolved: false,
-          newStatus: isResolved ? 'rijeseno' : 'u_radu',
+          movedToVusrh: Boolean(res.newSpor.isPredVusrh),
+          newStatus,
           rjesavateljStats: res.rjesavateljStats,
         });
         await onSporSaved({
@@ -454,7 +487,9 @@ export default function EKomunikacijaImportPanel({
     setShowTargetPicker(false);
   };
 
-  const isPresudaPacket = extractedData?.tipPaketa === 'presuda' || Boolean(formPresuda.trim());
+  const isZalbaPacket = extractedData?.tipPaketa === 'zalba_vus';
+  const isPresudaPacket =
+    extractedData?.tipPaketa === 'presuda' || (!isZalbaPacket && Boolean(formPresuda.trim()));
   const previewOfficialStats = useMemo(() => {
     const name = formRjesavatelj.trim();
     if (!name) return null;
@@ -526,6 +561,16 @@ export default function EKomunikacijaImportPanel({
                       U radu / Bez presude <ArrowRight className="w-3 h-3" /> Presuđeno / Završeno
                     </span>
                   )}
+                  {saveSummary.movedToVusrh && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-600 text-white font-bold">
+                      ⚖️ Faza: Pred Visokim upravnim sudom RH (VUSRH)
+                    </span>
+                  )}
+                  {saveSummary.spor.cekaOdgovorNaZalbu && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-600 text-white font-bold">
+                      ⏳ Rok za odgovor na žalbu dodan u Radar rokova
+                    </span>
+                  )}
                   {!saveSummary.movedToResolved && saveSummary.spor.cekaAktPoPresudi && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-bold">
                       ⏳ Dodano u Radar rokova (čeka novo II. rješenje po presudi)
@@ -595,7 +640,11 @@ export default function EKomunikacijaImportPanel({
                     onClick={() =>
                       onOpenSporInTable(
                         saveSummary.spor,
-                        saveSummary.newStatus === 'rijeseno' ? 'rijeseno' : 'u_radu'
+                        saveSummary.newStatus === 'pred_vusrh'
+                          ? 'vus_u_tijeku'
+                          : saveSummary.newStatus === 'rijeseno'
+                          ? 'rijeseno'
+                          : 'u_radu'
                       )
                     }
                     className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-2xs font-bold transition-colors cursor-pointer"
@@ -974,12 +1023,18 @@ export default function EKomunikacijaImportPanel({
                   <p className="text-2xs text-slate-400 font-semibold uppercase">Promjena statusa</p>
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] font-bold">
                     <span className="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300">
-                      {selectedTargetSpor.isPresudeno && !selectedTargetSpor.cekaAktPoPresudi
-                        ? 'Presuđeno'
+                      {selectedTargetSpor.isPredVusrh
+                        ? 'Pred VUSRH'
+                        : selectedTargetSpor.isPresudeno && !selectedTargetSpor.cekaAktPoPresudi
+                        ? 'Presuđeno (I. st.)'
                         : 'Bez presude'}
                     </span>
                     <ArrowRight className="w-3 h-3 text-slate-400" />
-                    {isPresudaPacket ? (
+                    {isZalbaPacket ? (
+                      <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-200">
+                        ⚖️ Pred VUSRH (žalba)
+                      </span>
+                    ) : isPresudaPacket ? (
                       willMoveToResolved ? (
                         <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
                           Riješeno / Presuđeno
@@ -1145,6 +1200,117 @@ export default function EKomunikacijaImportPanel({
                 <ExternalLink className="w-3 h-3" />
                 <span>Otvori spis</span>
               </a>
+            </div>
+          )}
+
+          {/* ISTAKNUTI BLOK ZA ŽALBU NA PRESUDU I POSTUPAK PRED VUSRH */}
+          {isZalbaPacket && (
+            <div className="p-4 rounded-2xl bg-purple-50/60 dark:bg-purple-950/25 border-2 border-purple-300 dark:border-purple-800 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-purple-900 dark:text-purple-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <Scale className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                  <span>Žalba na presudu — faza pred Visokim upravnim sudom RH (VUSRH)</span>
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 text-2xs">
+                  {extractedData.zalbaPodaci?.zaliteljOpis && (
+                    <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-200 font-semibold">
+                      Žalitelj: {extractedData.zalbaPodaci.zaliteljOpis}
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 text-slate-600 dark:text-slate-300">
+                    Zaprimljeno: <strong>{extractedData.datumPreuzimanjaFormat}</strong>
+                  </span>
+                  {extractedData.zalbaPodaci?.traziOdgovorNaZalbu &&
+                    extractedData.zalbaPodaci.rokOdgovorDatum && (
+                      <span className="px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 font-bold">
+                        ⏳ Rok za odgovor na žalbu: {extractedData.zalbaPodaci.rokOdgovorDatum}
+                      </span>
+                    )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                    Žalba na presudu (zapis o žalbi / rok za odgovor):
+                  </label>
+                  <input
+                    type="text"
+                    value={formZalba}
+                    onChange={(e) => setFormZalba(e.target.value)}
+                    placeholder="npr. Žalba tužitelja zaprimljena 2.12.2026. — rok za odgovor 17.12.2026."
+                    className="w-full px-3 py-2 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold"
+                  />
+                  <div className="flex flex-wrap gap-1.5 mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormZalba(
+                          `Žalba tužitelja zaprimljena ${extractedData.datumPreuzimanjaFormat} — rok za odgovor na žalbu ${formRokDospijeca}`
+                        )
+                      }
+                      className="text-[10px] px-2 py-0.5 rounded bg-purple-100 hover:bg-purple-200 dark:bg-purple-900/50 text-purple-800 dark:text-purple-200 font-semibold cursor-pointer"
+                    >
+                      + S rokom za odgovor ({formRokDospijeca})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormZalba(
+                          `Žalba tužitelja zaprimljena ${extractedData.datumPreuzimanjaFormat} — bez odgovora / čeka VUSRH`
+                        )
+                      }
+                      className="text-[10px] px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium cursor-pointer"
+                    >
+                      Bez roka za odgovor (čeka VUSRH)
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                    Visoki upravni sud RH (VUSRH — Usž broj / status postupka):
+                  </label>
+                  <input
+                    type="text"
+                    value={formVus}
+                    onChange={(e) => setFormVus(e.target.value)}
+                    placeholder="npr. U tijeku pred VUSRH ili Usž-1234/2026 — u tijeku"
+                    className="w-full px-3 py-2 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold"
+                  />
+                  <p className="text-[11px] text-purple-700 dark:text-purple-300 mt-1">
+                    Predmet će biti označen kao aktivan u fazi <strong>Pred VUSRH (žalba)</strong> sve dok VUSRH ne donese odluku.
+                  </p>
+                </div>
+
+                {formPresuda && (
+                  <div className="md:col-span-2 p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-purple-200/80 dark:border-purple-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span>
+                      <span className="text-slate-400">Sačuvana I. st. presuda:</span>{' '}
+                      <strong className="text-slate-900 dark:text-slate-100">{formPresuda}</strong>
+                      {formDatumZapPresude && (
+                        <span className="text-slate-500 ml-1.5">
+                          (zaprimljeno {formDatumZapPresude})
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-2xs px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 font-semibold">
+                      Nije pravomoćno — uložena žalba
+                    </span>
+                  </div>
+                )}
+
+                {extractedData.zalbaPodaci?.zalbeniRazlozi && (
+                  <div className="md:col-span-2 p-3 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-purple-200/70 dark:border-purple-800/60 text-xs space-y-1">
+                    <p className="text-2xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
+                      Sažetak žalbenih navoda:
+                    </p>
+                    <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
+                      {extractedData.zalbaPodaci.zalbeniRazlozi}
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1376,7 +1542,7 @@ export default function EKomunikacijaImportPanel({
             </div>
 
             {/* Rok za odgovor na tužbu — prikazuj samo za novu tužbu */}
-            {!isPresudaPacket && (
+            {!isPresudaPacket && !isZalbaPacket && (
               <>
                 <div>
                   <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
@@ -1418,7 +1584,11 @@ export default function EKomunikacijaImportPanel({
 
             <div className="md:col-span-3">
               <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                {isPresudaPacket ? 'AI Sažetak presude i obrazloženja:' : 'AI Sažetak tužbenih navoda:'}
+                {isZalbaPacket
+                  ? 'AI Sažetak žalbe i postupka pred VUSRH:'
+                  : isPresudaPacket
+                  ? 'AI Sažetak presude i obrazloženja:'
+                  : 'AI Sažetak tužbenih navoda:'}
               </label>
               <textarea
                 rows={2}
@@ -1474,7 +1644,9 @@ export default function EKomunikacijaImportPanel({
                   <>
                     <Check className="w-4 h-4" />
                     <span>
-                      {isPresudaPacket
+                      {isZalbaPacket
+                        ? '⚖️ Uvedi žalbu u spor i prebaci u fazu VUSRH'
+                        : isPresudaPacket
                         ? '⚖️ Uvedi presudu u postojeći spor i ažuriraj evidenciju'
                         : '💾 Ažuriraj postojeći spor novim podacima'}
                     </span>
@@ -1487,7 +1659,7 @@ export default function EKomunikacijaImportPanel({
                 )}
               </button>
 
-              {onOpenOdgovorModal && !isPresudaPacket && (
+              {onOpenOdgovorModal && !isPresudaPacket && !isZalbaPacket && (
                 <button
                   type="button"
                   onClick={() => {

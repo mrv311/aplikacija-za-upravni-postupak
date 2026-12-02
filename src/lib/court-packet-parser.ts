@@ -47,6 +47,20 @@ export interface ExtractedPresudaData {
   sudac?: string;
 }
 
+export interface ExtractedZalbaData {
+  zalitelj: 'tuzitelj' | 'tuzenik' | 'zainteresirana_osoba' | 'nepoznato';
+  zaliteljOpis: string;
+  datumZaprimanjaZalbe: string; // DD.MM.YYYY.
+  datumZalbe?: string; // DD.MM.YYYY.
+  traziOdgovorNaZalbu: boolean;
+  rokOdgovorDana?: number | null; // npr. 15 dana
+  rokOdgovorDatum?: string; // DD.MM.YYYY.
+  vusPoslovniBroj?: string; // npr. "Usž-1234/2026"
+  zalbaPresudaTekst: string; // Kanonski zapis za stupac Žalba
+  visokiUpravniSudTekst: string; // Kanonski zapis za stupac VUSRH
+  zalbeniRazlozi?: string;
+}
+
 export interface ExtractedCourtCase {
   tipPaketa: CourtPacketType;
   sud: string;
@@ -70,6 +84,7 @@ export interface ExtractedCourtCase {
   sazetak: string;
   autoBiljeska?: string;
   presudaPodaci?: ExtractedPresudaData;
+  zalbaPodaci?: ExtractedZalbaData;
   povezaniPredmet?: (PovezanoDrugostupanjskoRjesenje & { id: string }) | null;
   matchedSpor?: UpravniSpor | null;
   matchInfo?: {
@@ -161,31 +176,43 @@ function detectFileRole(fileName: string, text: string): FileRole {
     return 'potvrda';
   }
 
-  // 2. Presuda ili meritorno/procesno rješenje kojim se okončava spor (MORA biti prije općenitog 'odluka'/'rješenje'!)
-  const hasPresudaKeywordInName =
-    /presud|obustav|odbijanj|usvajanj|odbacivanj|poni[šs]t/i.test(nameLower);
+  // 2. Žalba na presudu / odgovor na žalbu / dostava žalbe (MORA biti prije provjere riječi "presud" u nazivu datoteke, jer "Žalba protiv presude.pdf" sadrži "presud"!)
   const hasPresudaHeader =
     squeezedLetters.includes('uimerepublikehrvatske') ||
     /p\s+r\s+e\s+s\s+u\s+d\s+a/i.test(sample) ||
     /p\s*r\s*e\s*s\s*u\s*d\s*i\s*(?:o|l\s*a)\s+j\s*e/i.test(sample);
   const hasDispositiveRuling =
-    /odbija\s+se\s+tu[žz]beni\s+zahtjev|usvaja\s+se\s+tu[žz]beni\s+zahtjev|poni[šs]tava\s+se\s+rje[šs]enje|obustavlja\s+se\s+(?:upravni\s+spor|postupak)|odbacuje\s+se\s+tu[žz]ba|odbija\s+se\s+[žz]alba\s+i\s+potvr[đd]uje\s+presuda/i.test(
+    /odbija\s+se\s+tu[žz]beni\s+zahtjev|usvaja\s+se\s+tu[žz]beni\s+zahtjev|poni[šs]tava\s+se\s+rje[šs]enje|obustavlja\s+se\s+(?:upravni\s+spor|postupak)|odbacuje\s+se\s+tu[žz]ba|odbija\s+se\s+[žz]alba\s+i\s+potvr[đd]uje\s+presuda|uva[žz]ava\s+se\s+[žz]alba/i.test(
       compactSample
     );
 
-  if (hasPresudaKeywordInName || hasPresudaHeader || hasDispositiveRuling) {
-    return 'presuda';
+  const isAppealFileByName = nameLower.includes('žalb') || nameLower.includes('zalb');
+  const isAppealFileByText =
+    !hasPresudaHeader &&
+    (compactSample.includes('žalba protiv presude') ||
+      compactSample.includes('zalba protiv presude') ||
+      compactSample.includes('žalba na presudu') ||
+      compactSample.includes('zalba na presudu') ||
+      compactSample.includes('žalba tužitelja') ||
+      compactSample.includes('zalba tuzitelja') ||
+      compactSample.includes('žalba tuženika') ||
+      compactSample.includes('odgovor na žalbu') ||
+      compactSample.includes('odgovor na zalbu') ||
+      /podnosi\s+[žz]albu|izjavljuje\s+[žz]albu|ulo[žz]io\s+[žz]albu|dostavlja\s+se\s+[žz]alba|visokom\s+upravnom\s+sudu\s+republike\s+hrvatske[\s\S]{0,160}[žz]alb/i.test(
+        compactSample
+      ));
+
+  if ((isAppealFileByName && !hasPresudaHeader) || isAppealFileByText) {
+    return 'zalba';
   }
 
-  // 3. Žalba na presudu / odgovor na žalbu (VUSRH)
-  if (
-    nameLower.includes('žalba') ||
-    nameLower.includes('zalba') ||
-    compactSample.includes('žalba protiv presude') ||
-    compactSample.includes('žalba na presudu') ||
-    compactSample.includes('odgovor na žalbu')
-  ) {
-    return 'zalba';
+  // 3. Presuda ili meritorno/procesno rješenje kojim se okončava spor (MORA biti prije općenitog 'odluka'/'rješenje'!)
+  const hasPresudaKeywordInName =
+    /presud|obustav|odbijanj|usvajanj|odbacivanj|poni[šs]t/i.test(nameLower) &&
+    !isAppealFileByName;
+
+  if (hasPresudaKeywordInName || hasPresudaHeader || hasDispositiveRuling) {
+    return 'presuda';
   }
 
   // 4. Poziv na ročište / dostava podneska / obveza dostave spisa
@@ -436,16 +463,22 @@ export async function parseCourtPacket(files: FileInput[]): Promise<ExtractedCou
   const presudaText = presudaFile?.text || '';
   const nalogText = nalogFile?.text || '';
   const tuzbaText = tuzbaFile?.text || '';
+  const zalbaText = zalbaFile?.text || '';
   const potvrdaText = potvrdaFile?.text || allText;
 
   // Odredi tip paketa
+  const mentionsAppealDelivery =
+    /dostavlja\s+se\s+[žz]alba|[žz]alba\s+(?:tu[žz]itelja\s+)?na\s+odgovor|odgovor\s+na\s+[žz]albu|vrste\s+[ŽZ]alba|[žz]alba\s+protiv\s+presude/i.test(
+      `${potvrdaText}\n${nalogText}\n${zalbaText.slice(0, 2000)}`
+    );
+
   let tipPaketa: CourtPacketType = 'nova_tuzba';
   if (
     presudaFile ||
     /vrste\s+(?:Presuda|Rje[šs]enje\s*-\s*obustava|Rje[šs]enje\s*-\s*odbacivanje)/i.test(potvrdaText)
   ) {
     tipPaketa = 'presuda';
-  } else if (zalbaFile && !tuzbaFile) {
+  } else if ((zalbaFile || mentionsAppealDelivery) && !tuzbaFile) {
     tipPaketa = 'zalba_vus';
   } else if (pozivFile && !tuzbaFile && !nalogFile) {
     tipPaketa = 'podnesak_poziv';
@@ -523,13 +556,15 @@ export async function parseCourtPacket(files: FileInput[]): Promise<ExtractedCou
   const datumPreuzimanjaStr = `${yyyy}-${mm}-${dd}`;
   const datumPreuzimanjaFormat = formatHrDate(datumPreuzimanjaObj);
 
-  // Rok u danima (za tužbu / odgovor)
-  let rokDana = 30;
-  const targetNalogText = nalogText || allText;
+  // Rok u danima (za tužbu / odgovor na tužbu ili odgovor na žalbu)
+  let rokDana = tipPaketa === 'zalba_vus' ? 15 : 30;
+  const targetNalogText = nalogText || zalbaText || allText;
   if (/roku\s+od\s+60\s+dana/i.test(targetNalogText)) {
     rokDana = 60;
   } else if (/roku\s+od\s+30\s+dana/i.test(targetNalogText)) {
     rokDana = 30;
+  } else if (/roku\s+od\s+15\s+dana/i.test(targetNalogText)) {
+    rokDana = 15;
   } else if (/roku\s+od\s+(\d+)\s+dana/i.test(targetNalogText)) {
     const rm = targetNalogText.match(/roku\s+od\s+(\d+)\s+dana/i);
     if (rm) rokDana = parseInt(rm[1], 10);
@@ -614,6 +649,50 @@ export async function parseCourtPacket(files: FileInput[]): Promise<ExtractedCou
     });
   }
 
+  // Deterministička žalba na presudu (VUSRH) ako je paket zalba_vus
+  let zalbaPodaci: ExtractedZalbaData | undefined = undefined;
+  if (tipPaketa === 'zalba_vus') {
+    const combinedZalba = `${potvrdaText}\n${nalogText}\n${zalbaText}\n${allText}`;
+    const vusNumMatch = allCaseNumbers.find((cn) => /^us[žz]-/i.test(cn));
+    const traziOdgovor =
+      /dostavlja\s+se[^.\n]{0,120}na\s+odgovor|poziva\s+se\s+tu[žz]enik[^.\n]{0,120}odgovor|odgovor\s+na\s+[žz]albu\s+u\s+roku|u\s+roku\s+od\s+\d+\s+dana[^.\n]{0,100}odgovor\s+na\s+[žz]albu/i.test(
+        combinedZalba
+      );
+    const isMinistryAppellant =
+      /tu[žz]enik[\s\S]{0,80}(?:podnosi|izjavljuje)\s+[žz]albu|[žz]alba\s+tu[žz]enika/i.test(combinedZalba);
+    const zalitelj: ExtractedZalbaData['zalitelj'] = isMinistryAppellant ? 'tuzenik' : 'tuzitelj';
+    const zaliteljOpis = zalitelj === 'tuzenik' ? 'Tuženik (Ministarstvo)' : 'Tužitelj';
+
+    const rokOdgovorDana = traziOdgovor ? rokDana : null;
+    const rokOdgovorCalc =
+      traziOdgovor && rokOdgovorDana
+        ? calculateZupRok(datumPreuzimanjaStr, rokOdgovorDana, 'zus_odgovor_zalba_15')
+        : null;
+    const rokOdgovorDatum = rokOdgovorCalc
+      ? formatHrDate(new Date(`${rokOdgovorCalc.konacniIstekRoka}T00:00:00`))
+      : undefined;
+
+    const zalbaPresudaTekst =
+      traziOdgovor && rokOdgovorDatum
+        ? `Žalba (${zaliteljOpis.toLowerCase()}) zaprimljena ${datumPreuzimanjaFormat} — rok za odgovor na žalbu ${rokOdgovorDatum}`
+        : `Žalba (${zaliteljOpis.toLowerCase()}) zaprimljena ${datumPreuzimanjaFormat}`;
+    const visokiUpravniSudTekst = vusNumMatch
+      ? `${vusNumMatch} — u tijeku pred VUSRH`
+      : `U tijeku pred VUSRH (žalba od ${datumPreuzimanjaFormat})`;
+
+    zalbaPodaci = {
+      zalitelj,
+      zaliteljOpis,
+      datumZaprimanjaZalbe: datumPreuzimanjaFormat,
+      traziOdgovorNaZalbu: traziOdgovor,
+      rokOdgovorDana,
+      rokOdgovorDatum,
+      vusPoslovniBroj: vusNumMatch,
+      zalbaPresudaTekst,
+      visokiUpravniSudTekst,
+    };
+  }
+
   // 2. AI ENRICHMENT POMOĆU GEMINI MODELA (specijaliziran prema tipu paketa!)
   let aiData: {
     tuzitelj?: string;
@@ -635,6 +714,12 @@ export async function parseCourtPacket(files: FileInput[]): Promise<ExtractedCou
     sudac?: string;
     jeVusrh?: boolean;
     visokiUpravniSudTekst?: string;
+    zalitelj?: 'tuzitelj' | 'tuzenik' | 'zainteresirana_osoba' | 'nepoznato';
+    datumZalbe?: string;
+    traziOdgovorNaZalbu?: boolean;
+    rokOdgovorDana?: number | null;
+    vusPoslovniBroj?: string;
+    zalbeniRazlozi?: string;
   } = {};
 
   try {
@@ -664,6 +749,24 @@ Izvuci točne podatke u čistom JSON formatu:
   "izreka": "Sažeta i vjerna izreka odluke (točke I., II. ...)",
   "pravniLijekRok": "Npr. 'Žalba VUSRH u roku od 15 dana od dostave' ili 'Žalba nije dopuštena (pravomoćno)'",
   "sazetak": "Kratki pravni sažetak presude u 2-3 rečenice: kako je sud odlučio, ključni razlog iz obrazloženja i odluka o troškovima."
+}
+Vrati isključivo validan JSON bez markdown backtickova.`
+        : tipPaketa === 'zalba_vus'
+        ? `Analiziraj dostavljenu ŽALBU NA PRESUDU upravnog suda (postupak pred Visokim upravnim sudom RH — e-Komunikacija):
+${allText.slice(0, 14000)}
+
+Izvuci točne podatke u čistom JSON formatu:
+{
+  "tuzitelj": "Točno ime i prezime fizičke osobe u NOMINATIVU ili puni naziv pravne osobe koja je tužitelj",
+  "opunomocenik": "Ime odvjetnika ili punomoćnika tužitelja ako postoji, inače ''",
+  "predmet": "Kratki naziv pravnog područja: npr. 'ovrha nuv', 'nuv', 'vodni doprinos', 'ozakonjenje'",
+  "zalitelj": "TOČNO JEDNA OD: 'tuzitelj' (ako žalbu izjavljuje tužitelj), 'tuzenik' (ako žalbu izjavljuje Ministarstvo), 'zainteresirana_osoba', 'nepoznato'",
+  "datumZalbe": "Datum sastavljanja/podnošenja žalbe u formatu DD.MM.YYYY. ako je naveden, inače ''",
+  "traziOdgovorNaZalbu": true ako sud u popratnom dopisu/rješenju poziva tuženika (Ministarstvo) da podnese odgovor na žalbu u zadanom roku (npr. 15 dana), inače false,
+  "rokOdgovorDana": broj dana za odgovor na žalbu ako je traziOdgovorNaZalbu=true (npr. 15), inače null,
+  "vusPoslovniBroj": "Poslovni broj VUSRH (npr. 'Usž-1234/2026') ako je već naveden u dokumentu, inače ''",
+  "zalbeniRazlozi": "Sažetak glavnih žalbenih razloga i prijedloga žalitelja u 2-3 rečenice (npr. bitna povreda pravila postupka, pogrešna primjena materijalnog prava, zastara...)",
+  "sazetak": "Kratki prikaz žalbe i faze pred VUSRH u 2-3 rečenice: tko je podnio žalbu, protiv koje presude i ima li Ministarstvo rok za odgovor na žalbu."
 }
 Vrati isključivo validan JSON bez markdown backtickova.`
         : `Analiziraj tekst dostavljenog paketa sa suda (upravni spor u RH):
@@ -775,11 +878,78 @@ Vrati isključivo validan JSON bez markdown backtickova.`;
     };
   }
 
-  // Izračun roka prema ZUS/ZUP kalkulatoru (za tužbu)
+  // Spoji AI podatke s determinističkim podacima žalbe (VUSRH)
+  if (tipPaketa === 'zalba_vus' && zalbaPodaci) {
+    const validZalitelj: Array<ExtractedZalbaData['zalitelj']> = [
+      'tuzitelj',
+      'tuzenik',
+      'zainteresirana_osoba',
+      'nepoznato',
+    ];
+    const finalZalitelj: ExtractedZalbaData['zalitelj'] =
+      aiData.zalitelj && validZalitelj.includes(aiData.zalitelj)
+        ? aiData.zalitelj
+        : zalbaPodaci.zalitelj;
+    const finalZaliteljOpis =
+      finalZalitelj === 'tuzenik'
+        ? 'Tuženik (Ministarstvo)'
+        : finalZalitelj === 'zainteresirana_osoba'
+        ? 'Zainteresirana osoba'
+        : 'Tužitelj';
+
+    const finalTraziOdgovor =
+      aiData.traziOdgovorNaZalbu !== undefined
+        ? Boolean(aiData.traziOdgovorNaZalbu)
+        : zalbaPodaci.traziOdgovorNaZalbu;
+    const finalRokDana = finalTraziOdgovor
+      ? aiData.rokOdgovorDana || zalbaPodaci.rokOdgovorDana || 15
+      : null;
+
+    let finalRokDatum = zalbaPodaci.rokOdgovorDatum;
+    if (finalTraziOdgovor && finalRokDana) {
+      const calc = calculateZupRok(datumPreuzimanjaStr, finalRokDana, 'zus_odgovor_zalba_15');
+      finalRokDatum = formatHrDate(new Date(`${calc.konacniIstekRoka}T00:00:00`));
+    } else if (!finalTraziOdgovor) {
+      finalRokDatum = undefined;
+    }
+
+    const finalVusBroj = (aiData.vusPoslovniBroj || '').trim() || zalbaPodaci.vusPoslovniBroj;
+    const finalZalbaTekst =
+      finalTraziOdgovor && finalRokDatum
+        ? `Žalba (${finalZaliteljOpis.toLowerCase()}) zaprimljena ${datumPreuzimanjaFormat} — rok za odgovor na žalbu ${finalRokDatum}`
+        : `Žalba (${finalZaliteljOpis.toLowerCase()}) zaprimljena ${datumPreuzimanjaFormat}`;
+    const finalVusTekst = finalVusBroj
+      ? `${finalVusBroj} — u tijeku pred VUSRH`
+      : `U tijeku pred VUSRH (žalba od ${datumPreuzimanjaFormat})`;
+
+    zalbaPodaci = {
+      ...zalbaPodaci,
+      zalitelj: finalZalitelj,
+      zaliteljOpis: finalZaliteljOpis,
+      datumZalbe: (aiData.datumZalbe || '').trim() || zalbaPodaci.datumZalbe,
+      traziOdgovorNaZalbu: finalTraziOdgovor,
+      rokOdgovorDana: finalRokDana,
+      rokOdgovorDatum: finalRokDatum,
+      vusPoslovniBroj: finalVusBroj,
+      zalbaPresudaTekst: finalZalbaTekst,
+      visokiUpravniSudTekst: finalVusTekst,
+      zalbeniRazlozi: (aiData.zalbeniRazlozi || '').trim() || zalbaPodaci.zalbeniRazlozi,
+    };
+  }
+
+  // Izračun roka prema ZUS/ZUP kalkulatoru (za tužbu ili odgovor na žalbu)
+  const effectiveRokDana =
+    tipPaketa === 'zalba_vus' && zalbaPodaci?.rokOdgovorDana
+      ? zalbaPodaci.rokOdgovorDana
+      : rokDana;
   const rokCalc = calculateZupRok(
     datumPreuzimanjaStr,
-    rokDana,
-    rokDana === 60 ? 'zus_odgovor_tuzba_60' : 'zus_odgovor_tuzba_30'
+    effectiveRokDana,
+    tipPaketa === 'zalba_vus'
+      ? 'zus_odgovor_zalba_15'
+      : effectiveRokDana === 60
+      ? 'zus_odgovor_tuzba_60'
+      : 'zus_odgovor_tuzba_30'
   );
 
   const tuziteljFinal = aiData.tuzitelj || regexTuzitelj || (oib ? `Tužitelj (OIB: ${oib})` : 'Tužitelj');
@@ -828,11 +998,17 @@ Vrati isključivo validan JSON bez markdown backtickova.`;
         ? `Dosuđeni troškovi: ${presudaPodaci.troskoviIznos}.`
         : 'Nema dosuđenih troškova protiv Ministarstva.'
     }`;
+  } else if (tipPaketa === 'zalba_vus' && zalbaPodaci) {
+    defaultSazetak = `${zalbaPodaci.zaliteljOpis} je izjavio žalbu protiv prvostupanjske presude u predmetu ${poslovniBroj} (zaprimljeno ${datumPreuzimanjaFormat}). Predmet je u žalbenoj fazi pred Visokim upravnim sudom RH.${
+      zalbaPodaci.traziOdgovorNaZalbu && zalbaPodaci.rokOdgovorDatum
+        ? ` Sud je pozvao na odgovor na žalbu do ${zalbaPodaci.rokOdgovorDatum}.`
+        : ''
+    }`;
   } else {
     defaultSazetak = `Tužitelj ${tuziteljFinal} podnio je tužbu ${sud}-u (${poslovniBroj}). Sud je naložio dostavu odgovora na tužbu i spisa u roku od ${rokDana} dana (do ${rokDospijecaFormat}).`;
   }
 
-  // Automatska bilješka za presudu (čista, bez lažnih brojeva troškova ako troškovi nisu dosuđeni)
+  // Automatska bilješka za presudu ili žalbu VUSRH
   let autoBiljeska: string | undefined = undefined;
   if (tipPaketa === 'presuda' && presudaPodaci) {
     const parts: string[] = [];
@@ -848,6 +1024,13 @@ Vrati isključivo validan JSON bez markdown backtickova.`;
     }
     if (presudaPodaci.pravniLijekRok) {
       parts.push(presudaPodaci.pravniLijekRok);
+    }
+    autoBiljeska = parts.join(' | ');
+  } else if (tipPaketa === 'zalba_vus' && zalbaPodaci) {
+    const parts: string[] = [];
+    parts.push(zalbaPodaci.zalbaPresudaTekst);
+    if (zalbaPodaci.vusPoslovniBroj) {
+      parts.push(`VUSRH: ${zalbaPodaci.vusPoslovniBroj}`);
     }
     autoBiljeska = parts.join(' | ');
   }
@@ -867,7 +1050,7 @@ Vrati isključivo validan JSON bez markdown backtickova.`;
     prvostupanjskiAkt,
     datumPreuzimanja: datumPreuzimanjaStr,
     datumPreuzimanjaFormat,
-    rokDana,
+    rokDana: effectiveRokDana,
     rokKalkulacija: rokCalc,
     rokDospijeca: rokCalc.konacniIstekRoka,
     rokDospijecaFormat,
@@ -875,6 +1058,7 @@ Vrati isključivo validan JSON bez markdown backtickova.`;
     sazetak: aiData.sazetak || defaultSazetak,
     autoBiljeska,
     presudaPodaci,
+    zalbaPodaci,
     detektiraneDatoteke,
   };
 }

@@ -95,6 +95,7 @@ export type ZupRokTip =
   | 'clanak_121_zalba' // Rok za donošenje rješenja o žalbi (60 dana - čl. 121. st. 1. ZUP)
   | 'zus_odgovor_tuzba_30' // Odgovor na tužbu pred Upravnim sudom - redovni rok (30 dana - čl. 48. st. 2. ZUS)
   | 'zus_odgovor_tuzba_60' // Odgovor na tužbu pred Upravnim sudom - složeni spisi (60 dana - čl. 48. st. 2. ZUS)
+  | 'zus_odgovor_zalba_15' // Odgovor na žalbu protiv presude VUSRH (15 dana - čl. 108. ZUS)
   | 'clanak_118_zalba_stranka' // Žalba stranke na rješenje (15 dana - čl. 118. ZUP)
   | 'clanak_101_jednostavni' // Donošenje rješenja u jednostavnim stvarima (30 dana - čl. 101. st. 1. ZUP)
   | 'clanak_101_ispitni' // Donošenje rješenja u ispitnom postupku (60 dana - čl. 101. st. 2. ZUP)
@@ -135,6 +136,14 @@ export const ZUP_ROK_PRESETS: ZupRokPreset[] = [
     clanak: 'čl. 48. st. 2. ZUS-a',
     opis: 'Maksimalni zakonski rok koji upravni sud može odrediti prema okolnostima slučaja (opsežan spis, složena stvar — do 60 dana).',
     dana: 60,
+    highlight: true,
+  },
+  {
+    id: 'zus_odgovor_zalba_15',
+    naziv: 'Odgovor na žalbu protiv presude (VUSRH)',
+    clanak: 'čl. 108. ZUS-a',
+    opis: 'Zakonski rok od 15 dana od dostave žalbe za podnošenje odgovora na žalbu Visokom upravnom sudu RH.',
+    dana: 15,
     highlight: true,
   },
   {

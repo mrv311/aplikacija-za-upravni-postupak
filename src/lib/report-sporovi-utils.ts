@@ -155,9 +155,9 @@ export function filterSporovi(
 
     // 4. Status spora
     if (filters.status === 'u_tijeku') {
-      if ((spor.isPresudeno || spor.presudaTroskovi) && !spor.cekaAktPoPresudi) return false;
+      if ((spor.isPresudeno || spor.presudaTroskovi) && !spor.cekaAktPoPresudi && !spor.isPredVusrh) return false;
     } else if (filters.status === 'rijeseno') {
-      if ((!spor.isPresudeno && !spor.presudaTroskovi) || spor.cekaAktPoPresudi) return false;
+      if ((!spor.isPresudeno && !spor.presudaTroskovi) || spor.cekaAktPoPresudi || spor.isPredVusrh) return false;
     } else if (filters.status === 'hitno') {
       if (spor.hitnost !== 'isteklo' && spor.hitnost !== 'danas' && spor.hitnost !== 'kriticno' && spor.hitnost !== 'hitno') {
         return false;
@@ -286,7 +286,8 @@ export function calculateSporoviReportMetrics(sporovi: UpravniSpor[]): SporoviRe
         (spor.presudaTroskovi && spor.presudaTroskovi.trim() !== '') ||
         spor.fazaOpis === 'Pravomoćno' ||
         spor.fazaOpis === 'Presuđeno') &&
-      !spor.cekaAktPoPresudi
+      !spor.cekaAktPoPresudi &&
+      !spor.isPredVusrh
     );
 
     if (isCompleted) {

@@ -53,10 +53,14 @@ export interface UpravniSpor {
   isSutnjaUprave: boolean;
   isOdgovoreno: boolean;
   isPresudeno: boolean;
+  hasZalbaNaPresudu?: boolean;
+  isVusrhOdluceno?: boolean;
+  isPredVusrh?: boolean;
+  cekaOdgovorNaZalbu?: boolean;
   cekaAktPoPresudi?: boolean;
   isAktDone?: boolean;
   isPonistenoPrvoIDrugo?: boolean;
-  rokVrsta?: 'odgovor_na_tuzbu' | 'akt_po_presudi' | 'paricijski_rok' | 'nema';
+  rokVrsta?: 'odgovor_na_tuzbu' | 'akt_po_presudi' | 'odgovor_na_zalbu' | 'paricijski_rok' | 'nema';
   rokOpis?: string;
   rokDatum?: string | null;
   rokDatumObj?: string | null;
@@ -471,23 +475,24 @@ export function parseCroatianDate(str: string): Date | null {
 export function extractDeadline(text: string): { deadlineDate: Date | null; deadlineStr: string | null } {
   if (!text) return { deadlineDate: null, deadlineStr: null };
 
-  // Look for "rok DD.MM.YYYY" or "do DD.MM.YYYY"
+  // Look for "rok DD.MM.YYYY", "rok za odgovor (na žalbu) DD.MM.YYYY" or "do DD.MM.YYYY"
   const patterns = [
-    /(?:rok|do)\s+(\d{1,2}\.\d{1,2}\.\d{2,4}\.?)/i,
-    /rok\s+(\d{1,2}\.\s*[a-žčćđš]+\s*\d{4}\.?)/i,
+    /(?:rok(?:\s+za\s+[^0-9\r\n]{1,40})?|do)\s+(\d{1,2}\.\d{1,2}\.\d{2,4}\.?)/i,
+    /rok(?:\s+za\s+[^0-9\r\n]{1,40})?\s+(\d{1,2}\.\s*[a-žčćđš]+\s*\d{4}\.?)/i,
   ];
 
   for (const p of patterns) {
     const m = text.match(p);
     if (m) {
       const d = parseCroatianDate(m[1]);
-      if (d) return { deadlineDate: d, deadlineStr: m[1] };
+      if (d) return { deadlineDate: d, deadlineStr: m[1].trim() };
     }
   }
 
   // Fallback: any date in text
-  const anyD = parseCroatianDate(text);
-  if (anyD) return { deadlineDate: anyD, deadlineStr: text.trim() };
+  const anyDateMatch = text.match(/(\d{1,2}\.\d{1,2}\.\d{2,4}\.?)/);
+  const anyD = parseCroatianDate(anyDateMatch ? anyDateMatch[1] : text);
+  if (anyD) return { deadlineDate: anyD, deadlineStr: anyDateMatch ? anyDateMatch[1].trim() : text.trim() };
 
   return { deadlineDate: null, deadlineStr: null };
 }
@@ -834,6 +839,83 @@ export function isDutyToIssueAct(
   return false;
 }
 
+/**
+ * Provjerava je li protiv prvostupanjske presude upravnog suda izjavljena žalba Visokom upravnom sudu RH (VUSRH).
+ */
+export function hasFiledZalbaNaPresudu(zalbaPresuda?: string, visokiUpravniSud?: string): boolean {
+  const z = (zalbaPresuda || '').trim().toLowerCase();
+  const v = (visokiUpravniSud || '').trim().toLowerCase();
+
+  const negativeValues = new Set([
+    '',
+    'ne',
+    'nema',
+    '-',
+    '—',
+    'nije podnesena',
+    'nije izjavljena',
+    'nije dopuštena',
+    'nije dopustena',
+    'bez žalbe',
+    'bez zalbe',
+    'pravomoćno',
+    'pravomocno',
+  ]);
+
+  if (
+    z &&
+    !negativeValues.has(z) &&
+    !/^(?:ne\b|nema\s+[žz]alb|nije\s+(?:podnesena|izjavljena|ulo[žz]ena|dopu[šs]tena)|bez\s+[žz]alb|pravomo[cć]no)/i.test(z)
+  ) {
+    return true;
+  }
+
+  if (v && !negativeValues.has(v) && !/^(?:ne\b|nema\b|nije\b)/i.test(v)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Provjerava je li Visoki upravni sud RH (VUSRH) već donio odluku u žalbenom postupku.
+ */
+export function hasVusrhDecision(visokiUpravniSud?: string): boolean {
+  const v = (visokiUpravniSud || '').trim().toLowerCase();
+  if (!v || v === 'ne' || v === '-' || v === '—' || v === 'nema') return false;
+
+  return /potvr[đd]|poni[sš]t|odbij|odba[cč]|uva[zž]|usvoj|preina[cč]|obustav|vra[cć]en|odluka\s+vusrh|presuda\s+vusrh|rje[sš]enje\s+vusrh|pravomo[cć]/i.test(
+    v
+  );
+}
+
+/**
+ * Provjerava je li odgovor na žalbu (VUSRH) već podnesen ili nije potreban.
+ */
+export function isOdgovorNaZalbuDone(zalbaPresuda?: string, visokiUpravniSud?: string): boolean {
+  const combined = `${zalbaPresuda || ''} ${visokiUpravniSud || ''}`.toLowerCase();
+  return /odgovor\s+(?:na\s+[zž]albu\s+)?(?:poslan|predan|otpremljen|dostavljen|u\s+kp|izra[đd]en)|poslan\s+odgovor|predan\s+odgovor|odgovoreno|nije\s+potreban\s+odgovor|bez\s+odgovora|ministarstvo\s+(?:izjavilo|podnijelo|ulo[zž]ilo)\s+[zž]albu/i.test(
+    combined
+  );
+}
+
+/**
+ * Provjerava postoji li aktivan rok za podnošenje odgovora na žalbu (VUSRH).
+ */
+export function needsOdgovorNaZalbu(
+  isPredVusrh: boolean,
+  zalbaPresuda?: string,
+  visokiUpravniSud?: string
+): boolean {
+  if (!isPredVusrh) return false;
+  if (isOdgovorNaZalbuDone(zalbaPresuda, visokiUpravniSud)) return false;
+  const combined = `${zalbaPresuda || ''} ${visokiUpravniSud || ''}`.toLowerCase();
+  return (
+    /\brok\b|\bdo\s+\d{1,2}\.\d{1,2}\.\d{2,4}/i.test(combined) ||
+    /odgovor\s+na\s+[zž]albu|[čc]eka\s+odgovor/i.test(combined)
+  );
+}
+
 export function enrichSporCalculations(spor: UpravniSpor, today: Date = new Date()): UpravniSpor {
   const normToday = new Date(today);
   normToday.setHours(0, 0, 0, 0);
@@ -845,6 +927,7 @@ export function enrichSporCalculations(spor: UpravniSpor, today: Date = new Date
   const tuziteljRaw = (spor.tuzitelj || '').trim();
   const upIi = (spor.upIiRjesenje || '').trim();
   const predmet = (spor.predmet || '').trim();
+  const zalbaPresuda = (spor.zalbaPresuda || '').trim();
   const visokiUpravniSud = (spor.visokiUpravniSud || '').trim();
   const napomena = (spor.vrijednostNapomena || '').trim();
   const ponistenoPrvoIDrugo = isBothInstancesAnnulled(presuda, datumZapPresude, visokiUpravniSud);
@@ -852,6 +935,10 @@ export function enrichSporCalculations(spor: UpravniSpor, today: Date = new Date
   if (spor.isDismissed) {
     return {
       ...spor,
+      hasZalbaNaPresudu: false,
+      isVusrhOdluceno: false,
+      isPredVusrh: false,
+      cekaOdgovorNaZalbu: false,
       isPonistenoPrvoIDrugo: ponistenoPrvoIDrugo,
       cekaAktPoPresudi: false,
       hitnost: 'rijeseno',
@@ -873,7 +960,17 @@ export function enrichSporCalculations(spor: UpravniSpor, today: Date = new Date
   const isSutnja =
     spor.manualSutnjaOverride !== undefined ? spor.manualSutnjaOverride : autoIsSutnja;
 
-  const isPresudeno = !!(presuda || datumZapPresude || (aktPoPresudi && isAktDone(aktPoPresudi, presuda)));
+  const hasZalba = hasFiledZalbaNaPresudu(zalbaPresuda, visokiUpravniSud);
+  const vusrhOdluceno = hasVusrhDecision(visokiUpravniSud);
+  const isPresudeno = !!(
+    presuda ||
+    datumZapPresude ||
+    vusrhOdluceno ||
+    hasZalba ||
+    (aktPoPresudi && isAktDone(aktPoPresudi, presuda))
+  );
+  const isPredVusrh = hasZalba && !vusrhOdluceno;
+  const cekaOdgovorNaZalbu = needsOdgovorNaZalbu(isPredVusrh, zalbaPresuda, visokiUpravniSud);
 
   const isOdgovoreno =
     odgovor.toLowerCase().includes('odgovor') ||
@@ -908,6 +1005,25 @@ export function enrichSporCalculations(spor: UpravniSpor, today: Date = new Date
     }
 
     fazaOpis = `Donošenje drugostupanjskog rješenja po presudi (${aktPoPresudi || (rokDatumStr ? `rok ${rokDatumStr}` : 'rok 60 dana')})`;
+  } else if (isPredVusrh) {
+    if (cekaOdgovorNaZalbu) {
+      rokVrsta = 'odgovor_na_zalbu';
+      const zDeadline = extractDeadline(`${zalbaPresuda} ${visokiUpravniSud}`);
+      if (zDeadline.deadlineDate) {
+        rokDatumObj = zDeadline.deadlineDate;
+        rokDatumStr = zDeadline.deadlineStr;
+      }
+      fazaOpis = rokDatumStr
+        ? `Žalba pred VUSRH — čeka se odgovor na žalbu (rok: ${rokDatumStr})`
+        : 'Žalba pred VUSRH — čeka se odgovor na žalbu';
+    } else {
+      const vusDetail =
+        visokiUpravniSud ||
+        (zalbaPresuda && zalbaPresuda.toLowerCase() !== 'da' ? zalbaPresuda : '');
+      fazaOpis = vusDetail
+        ? `Pred VUSRH (žalbeni postupak u tijeku): ${vusDetail}`
+        : 'Žalba na presudu — u tijeku pred Visokim upravnim sudom RH';
+    }
   } else if (isPresudeno) {
     if (ponistenoPrvoIDrugo) {
       const vracenSpis =
@@ -917,6 +1033,10 @@ export function enrichSporCalculations(spor: UpravniSpor, today: Date = new Date
       fazaOpis = vracenSpis
         ? `Poništeno I. i II. rješenje — dopisom vraćeno I. stupnju (${aktPoPresudi || napomena})`
         : 'Poništeno I. i II. rješenje — dopisom vratiti spis I. stupnju (nema obveze II. rješenja)';
+    } else if (vusrhOdluceno) {
+      fazaOpis = aktDone
+        ? `Presuđeno (VUSRH: ${visokiUpravniSud}) — Akt donesen: ${aktPoPresudi}`
+        : `Presuđeno (VUSRH): ${visokiUpravniSud}`;
     } else {
       fazaOpis = aktDone
         ? `Presuđeno — Akt donesen: ${aktPoPresudi}`
@@ -935,7 +1055,7 @@ export function enrichSporCalculations(spor: UpravniSpor, today: Date = new Date
   let danaDoRoka: number | null = null;
   let hitnost: UpravniSpor['hitnost'] = 'nepoznato';
 
-  if (cekaAktPoPresudi) {
+  if (cekaAktPoPresudi || cekaOdgovorNaZalbu) {
     if (rokDatumObj) {
       const target = new Date(rokDatumObj);
       target.setHours(0, 0, 0, 0);
@@ -950,6 +1070,9 @@ export function enrichSporCalculations(spor: UpravniSpor, today: Date = new Date
     } else {
       hitnost = 'hitno';
     }
+  } else if (isPredVusrh) {
+    hitnost = 'rijeseno';
+    danaDoRoka = null;
   } else if (isPresudeno) {
     hitnost = 'rijeseno';
     danaDoRoka = null;
@@ -972,6 +1095,8 @@ export function enrichSporCalculations(spor: UpravniSpor, today: Date = new Date
   let rokOpis: string | undefined;
   if (cekaAktPoPresudi && rokDatumStr) {
     rokOpis = `Donošenje drugostupanjskog rješenja po presudi suda (rok: ${rokDatumStr})`;
+  } else if (cekaOdgovorNaZalbu && rokDatumStr) {
+    rokOpis = `Odgovor na žalbu Visokom upravnom sudu RH (rok: ${rokDatumStr})`;
   } else if (!isPresudeno && !isOdgovoreno && rokDatumStr) {
     rokOpis = `Odgovor na tužbu sudu (rok: ${rokDatumStr})`;
   }
@@ -1013,6 +1138,10 @@ export function enrichSporCalculations(spor: UpravniSpor, today: Date = new Date
     ...spor,
     isSutnjaUprave: isSutnja,
     isPresudeno,
+    hasZalbaNaPresudu: hasZalba,
+    isVusrhOdluceno: vusrhOdluceno,
+    isPredVusrh,
+    cekaOdgovorNaZalbu,
     isOdgovoreno,
     cekaAktPoPresudi,
     isAktDone: aktDone,
