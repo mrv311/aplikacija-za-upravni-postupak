@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   ArrowLeft,
   FileText,
@@ -490,9 +491,10 @@ export function PropisWorkspace({
 
       {/* Modal: Postavke projekta */}
       {settingsOpen && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setSettingsOpen(false)}
+          disabled={savingSettings}
+          onClose={() => setSettingsOpen(false)}
         >
           <form
             onSubmit={handleSaveSettings}
@@ -619,7 +621,7 @@ export function PropisWorkspace({
               </button>
             </div>
           </form>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

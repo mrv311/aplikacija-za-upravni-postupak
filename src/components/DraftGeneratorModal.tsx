@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   Sparkles,
   X,
@@ -652,9 +653,9 @@ export function DraftGeneratorModal({
   };
 
   return (
-    <div
+    <ModalBackdrop
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-[2px]"
-      onClick={onClose}
+      onClose={onClose}
     >
       <div
         className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 transition-colors"
@@ -1487,12 +1488,10 @@ export function DraftGeneratorModal({
 
       {/* Skočni prozor za puni pregled ogledne odluke iz baze prakse */}
       {previewPracticeItem && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px]"
-          onClick={(e) => {
-            e.stopPropagation();
-            setPreviewPracticeItem(null);
-          }}
+          stopPropagation
+          onClose={() => setPreviewPracticeItem(null)}
         >
           <div
             className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden"
@@ -1580,8 +1579,8 @@ export function DraftGeneratorModal({
               )}
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
-    </div>
+    </ModalBackdrop>
   );
 }

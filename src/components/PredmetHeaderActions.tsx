@@ -2,6 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   Archive,
   ArchiveRestore,
@@ -549,9 +550,10 @@ export function PredmetHeaderActions({ predmet }: { predmet: EnrichedPredmet }) 
 
       {/* Modal: Uredi predmet */}
       {editOpen && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
-          onClick={() => !busy && setEditOpen(false)}
+          disabled={busy}
+          onClose={() => setEditOpen(false)}
         >
           <form
             onSubmit={handleSaveEdit}
@@ -702,14 +704,15 @@ export function PredmetHeaderActions({ predmet }: { predmet: EnrichedPredmet }) 
               </button>
             </div>
           </form>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* Modal: Pametno rješavanje i arhiviranje (A/A) + Slanje u praksu */}
       {archiveOpen && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
-          onClick={() => !busy && setArchiveOpen(false)}
+          disabled={busy}
+          onClose={() => setArchiveOpen(false)}
         >
           <form
             onSubmit={handleConfirmArchive}
@@ -857,14 +860,15 @@ export function PredmetHeaderActions({ predmet }: { predmet: EnrichedPredmet }) 
               </button>
             </div>
           </form>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* Modal: Trajno brisanje predmeta */}
       {deleteOpen && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
-          onClick={() => !busy && setDeleteOpen(false)}
+          disabled={busy}
+          onClose={() => setDeleteOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -911,7 +915,7 @@ export function PredmetHeaderActions({ predmet }: { predmet: EnrichedPredmet }) 
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* Modal: AI Pregled i revizija završenog rješenja kod savjetnika */}

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   Send,
   Clock,
@@ -124,9 +125,10 @@ function NadlezniPostupakModalInner({
   };
 
   return (
-    <div
+    <ModalBackdrop
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
-      onClick={() => !saving && onClose()}
+      disabled={saving}
+      onClose={onClose}
     >
       <form
         onSubmit={handleSubmit}
@@ -357,7 +359,7 @@ function NadlezniPostupakModalInner({
           </button>
         </div>
       </form>
-    </div>
+    </ModalBackdrop>
   );
 }
 

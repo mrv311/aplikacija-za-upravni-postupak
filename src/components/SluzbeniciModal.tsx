@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   Users,
   Plus,
@@ -173,9 +174,10 @@ export function SluzbeniciModal({
   };
 
   return (
-    <div
+    <ModalBackdrop
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
-      onClick={() => !saving && onClose()}
+      disabled={saving}
+      onClose={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -529,6 +531,6 @@ export function SluzbeniciModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

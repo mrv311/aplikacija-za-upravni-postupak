@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   Scale,
   FileText,
@@ -435,9 +436,9 @@ export function SourcesInspector({ sources }: { sources: RagSourcesPayload }) {
 
       {/* Skočni prozor (Modal) Pravnog inspektora */}
       {modalItem && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-60 bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={closeModal}
+          onClose={closeModal}
         >
           <div
             className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden"
@@ -645,7 +646,7 @@ export function SourcesInspector({ sources }: { sources: RagSourcesPayload }) {
               )}
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

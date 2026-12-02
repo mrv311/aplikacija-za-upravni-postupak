@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   Sparkles,
   Download,
@@ -1547,9 +1548,10 @@ export function PrimjedbeTab({
 
       {/* MODAL: Interaktivna AI radionica odgovora (razgovor + izbor Flash/Pro + živi uređivi nacrt) */}
       {workshopItem && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
-          onClick={() => !workshopLoading && !workshopSaving && setWorkshopItem(null)}
+          disabled={workshopLoading || workshopSaving}
+          onClose={() => setWorkshopItem(null)}
         >
           <div
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden"
@@ -1967,14 +1969,15 @@ export function PrimjedbeTab({
               </div>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* MODAL: Izravni upload novog mišljenja (PDF/DOCX) + AI OCR + automatsko izdvajanje primjedbi */}
       {uploadOpinionOpen && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => !uploadingOpinionStage && setUploadOpinionOpen(false)}
+          disabled={Boolean(uploadingOpinionStage)}
+          onClose={() => setUploadOpinionOpen(false)}
         >
           <div
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-xl p-5 space-y-4"
@@ -2147,14 +2150,14 @@ export function PrimjedbeTab({
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* MODAL: AI izdvajanje primjedbi iz učitanih mišljenja */}
       {aiExtractOpen && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setAiExtractOpen(false)}
+          onClose={() => setAiExtractOpen(false)}
         >
           <div
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
@@ -2264,14 +2267,14 @@ export function PrimjedbeTab({
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* MODAL: Uvoz postojeće Word tablice primjedbi */}
       {docxImportOpen && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setDocxImportOpen(false)}
+          onClose={() => setDocxImportOpen(false)}
         >
           <div
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg p-5 space-y-4"
@@ -2370,14 +2373,15 @@ export function PrimjedbeTab({
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* MODAL: Ručni unos / uređivanje primjedbe */}
       {editModal && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setEditModal(null)}
+          disabled={savingItem}
+          onClose={() => setEditModal(null)}
         >
           <form
             onSubmit={handleSaveEditModal}
@@ -2517,7 +2521,7 @@ export function PrimjedbeTab({
               </button>
             </div>
           </form>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

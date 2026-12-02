@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   uploadAndParseDocument,
   deleteDocument,
@@ -706,9 +707,10 @@ export function DocumentManager({
 
       {/* MODAL 1: PARALELNI PREGLED "IZVORNI SKEN ↔ PROČITANI OCR TEKST" */}
       {inspectingDoc && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => !savingEdit && !rerunningOcr && setInspectingDoc(null)}
+          disabled={savingEdit || rerunningOcr}
+          onClose={() => setInspectingDoc(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -841,14 +843,15 @@ export function DocumentManager({
               </div>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* MODAL 2: GDPR ANONIMIZACIJA I SLANJE U BAZU PRAKSE */}
       {praksaModalDoc && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => !praksaBusy && setPraksaModalDoc(null)}
+          disabled={praksaBusy}
+          onClose={() => setPraksaModalDoc(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1025,14 +1028,15 @@ export function DocumentManager({
               </div>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* MODAL 3: POTVRDA BRISANJA DOKUMENTA */}
       {deletingDoc && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => !deletingBusy && setDeletingDoc(null)}
+          disabled={deletingBusy}
+          onClose={() => setDeletingDoc(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1073,7 +1077,7 @@ export function DocumentManager({
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

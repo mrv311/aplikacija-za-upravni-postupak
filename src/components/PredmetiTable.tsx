@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useTransition, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   Archive,
   ArchiveRestore,
@@ -1110,9 +1111,10 @@ export default function PredmetiTable({ initialPredmeti, type }: PredmetiTablePr
 
       {/* MODAL 1: UREĐIVANJE PREDMETA */}
       {editingItem && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
-          onClick={() => !modalLoading && setEditingItem(null)}
+          disabled={modalLoading}
+          onClose={() => setEditingItem(null)}
         >
           <form
             onSubmit={handleConfirmEdit}
@@ -1301,14 +1303,15 @@ export default function PredmetiTable({ initialPredmeti, type }: PredmetiTablePr
               </button>
             </div>
           </form>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* MODAL 2: ARHIVIRANJE (A/A) S ISHODOM */}
       {archivingItem && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
-          onClick={() => !modalLoading && setArchivingItem(null)}
+          disabled={modalLoading}
+          onClose={() => setArchivingItem(null)}
         >
           <form
             onSubmit={handleConfirmArchive}
@@ -1384,14 +1387,15 @@ export default function PredmetiTable({ initialPredmeti, type }: PredmetiTablePr
               </button>
             </div>
           </form>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* MODAL 3: POTVRDA TRAJNOG BRISANJA PREDMETA I DATOTEKA */}
       {deletingIds && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
-          onClick={() => !modalLoading && setDeletingIds(null)}
+          disabled={modalLoading}
+          onClose={() => setDeletingIds(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1450,7 +1454,7 @@ export default function PredmetiTable({ initialPredmeti, type }: PredmetiTablePr
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* MODAL 4: PARAFIRANJE DOPISA/RJEŠENJA I DELEGIRANJE PREDMETA */}

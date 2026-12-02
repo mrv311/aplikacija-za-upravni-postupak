@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   ScrollText,
   Plus,
@@ -340,9 +341,10 @@ export function PropisProjectsClient({
 
       {/* Modal: Novi projekt propisa */}
       {modalOpen && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setModalOpen(false)}
+          disabled={submitting}
+          onClose={() => setModalOpen(false)}
         >
           <div
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
@@ -505,7 +507,7 @@ export function PropisProjectsClient({
               </div>
             </form>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

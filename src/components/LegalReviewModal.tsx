@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   ShieldCheck,
   X,
@@ -255,9 +256,10 @@ export function LegalReviewModal({
   const wordCount = actText.trim() ? actText.trim().split(/\s+/).length : 0;
 
   return (
-    <div
+    <ModalBackdrop
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-[2px] animate-in fade-in duration-150"
-      onClick={() => !isReviewing && onClose()}
+      disabled={isReviewing}
+      onClose={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -601,6 +603,6 @@ export function LegalReviewModal({
           </div>
         </div>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

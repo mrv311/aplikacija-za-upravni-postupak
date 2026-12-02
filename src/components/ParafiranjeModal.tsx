@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   Stamp,
   UserCheck,
@@ -220,9 +221,10 @@ export function ParafiranjeModal({
   };
 
   return (
-    <div
+    <ModalBackdrop
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
-      onClick={() => !busy && onClose()}
+      disabled={busy}
+      onClose={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -682,6 +684,6 @@ export function ParafiranjeModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

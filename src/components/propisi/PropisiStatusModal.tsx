@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   X,
   CheckCircle2,
@@ -84,9 +85,9 @@ export function PropisiStatusModal({
     : 'Nije provjereno';
 
   return (
-    <div
+    <ModalBackdrop
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
-      onClick={onClose}
+      onClose={onClose}
     >
       <div
         className="relative w-full max-w-4xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
@@ -450,6 +451,6 @@ export function PropisiStatusModal({
           </div>
         </div>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

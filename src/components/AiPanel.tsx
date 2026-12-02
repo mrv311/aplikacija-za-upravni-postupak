@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import { useChat } from '@ai-sdk/react';
 import { deleteDocument } from '@/app/actions/documentActions';
 import {
@@ -1598,9 +1599,10 @@ export function AiPanel({
 
       {/* MODAL ZA SPREMANJE NACRTA U SPIS PREDMETA */}
       {draftModalData && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
-          onClick={() => !savingDraft && setDraftModalData(null)}
+          disabled={savingDraft}
+          onClose={() => setDraftModalData(null)}
         >
           <form
             onSubmit={handleConfirmSaveDraft}
@@ -1719,7 +1721,7 @@ export function AiPanel({
               </button>
             </div>
           </form>
-        </div>
+        </ModalBackdrop>
       )}
     </>
   );

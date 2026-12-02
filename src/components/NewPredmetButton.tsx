@@ -37,6 +37,7 @@ import {
 } from '@/lib/predmet-meta';
 import { SluzbeniciModal } from '@/components/SluzbeniciModal';
 import { PodrucjeSelectOptions } from '@/components/PodrucjeSelectOptions';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 
 interface QueuedCaseFile {
   uid: string;
@@ -293,7 +294,7 @@ export default function NewPredmetButton({
       let nextNapomena = ctx.napomena;
       let addedHandNote = false;
 
-      if (jacketOrHandNote) {
+      if (jacketOrHandNote && !edited.napomena) {
         const merged = mergeKosuljicaNote({
           currentNapomena: nextNapomena,
           newNote: jacketOrHandNote,
@@ -312,12 +313,12 @@ export default function NewPredmetButton({
         }
       }
 
-      if (rawDocSummary) {
+      if (rawDocSummary && !edited.napomena) {
         if (!nextNapomena.trim()) {
           nextNapomena = rawDocSummary;
           ctx.napomenaIsPureAutoSummary = true;
           ctx.hasAutoSummary = true;
-        } else if (!ctx.hasAutoSummary && !edited.napomena) {
+        } else if (!ctx.hasAutoSummary) {
           const merged = mergeKosuljicaNote({
             currentNapomena: nextNapomena,
             newNote: rawDocSummary,
@@ -651,9 +652,15 @@ export default function NewPredmetButton({
       </button>
 
       {isOpen && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
-          onClick={closeModal}
+          disabled={
+            loading ||
+            Boolean(extractingUid) ||
+            queuedFiles.length > 0 ||
+            Boolean(klasa.trim() || stranka.trim() || napomena.trim() || datumPredajeZalbe.trim())
+          }
+          onClose={closeModal}
         >
           <div
             className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[92vh] overflow-hidden flex flex-col"
@@ -860,7 +867,7 @@ export default function NewPredmetButton({
                       const val = e.target.value;
                       setKlasa(val);
                       scanContextRef.current.klasa = val;
-                      userEditedFieldsRef.current.klasa = val.trim().length > 0;
+                      userEditedFieldsRef.current.klasa = true;
                     }}
                     placeholder="npr. UP/II-325-08/26-01/12"
                     className="px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -929,7 +936,7 @@ export default function NewPredmetButton({
                     setDatumPredajeZalbe(val);
                     setDatumPredajeZalbeIzvor('');
                     scanContextRef.current.datumPredajeZalbe = val;
-                    userEditedFieldsRef.current.datumPredajeZalbe = val.trim().length > 0;
+                    userEditedFieldsRef.current.datumPredajeZalbe = true;
                   }}
                   className="px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
@@ -953,7 +960,7 @@ export default function NewPredmetButton({
                       const val = e.target.value;
                       setStranka(val);
                       scanContextRef.current.stranka = val;
-                      userEditedFieldsRef.current.stranka = val.trim().length > 0;
+                      userEditedFieldsRef.current.stranka = true;
                     }}
                     placeholder="Ime i prezime ili naziv pravne osobe"
                     className="px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -1001,7 +1008,7 @@ export default function NewPredmetButton({
                     setNapomena(val);
                     scanContextRef.current.napomena = val;
                     scanContextRef.current.napomenaIsPureAutoSummary = false;
-                    userEditedFieldsRef.current.napomena = val.trim().length > 0;
+                    userEditedFieldsRef.current.napomena = true;
                     if (!val.trim()) {
                       scanContextRef.current.hasHandwrittenNote = false;
                       scanContextRef.current.hasAutoSummary = false;
@@ -1243,7 +1250,7 @@ export default function NewPredmetButton({
               </div>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       <SluzbeniciModal

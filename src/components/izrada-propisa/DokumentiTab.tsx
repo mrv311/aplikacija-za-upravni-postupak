@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useMemo } from 'react';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   UploadCloud,
   FolderOpen,
@@ -951,9 +952,9 @@ export function DokumentiTab({
 
       {/* MODAL 1: Skener referentne OneDrive mape */}
       {scannerOpen && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setScannerOpen(false)}
+          onClose={() => setScannerOpen(false)}
         >
           <div
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden"
@@ -1176,14 +1177,14 @@ export function DokumentiTab({
               </div>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* MODAL 2: Preglednik i uređivač dokumenta (Članci / Excel listovi / Puni tekst) */}
       {inspectDoc && (
-        <div
+        <ModalBackdrop
           className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setInspectDoc(null)}
+          onClose={() => setInspectDoc(null)}
         >
           <div
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden"
@@ -1405,7 +1406,7 @@ export function DokumentiTab({
               )}
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

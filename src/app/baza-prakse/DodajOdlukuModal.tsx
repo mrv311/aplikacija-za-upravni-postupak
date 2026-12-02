@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef } from 'react';
+import { ModalBackdrop } from '@/components/ModalBackdrop';
 import {
   X,
   UploadCloud,
@@ -210,9 +211,10 @@ export function DodajOdlukuModal({ isOpen, onClose, onSuccess }: DodajOdlukuModa
   };
 
   return (
-    <div
+    <ModalBackdrop
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-[2px] animate-in fade-in duration-150"
-      onClick={() => !isAnalyzing && !isPublishing && onClose()}
+      disabled={isAnalyzing || isPublishing}
+      onClose={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -638,6 +640,6 @@ export function DodajOdlukuModal({ isOpen, onClose, onSuccess }: DodajOdlukuModa
           )}
         </div>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }
