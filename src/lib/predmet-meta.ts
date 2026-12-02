@@ -156,6 +156,7 @@ export type PredmetPodrucje =
   | 'VPU'
   | 'VPD'
   | 'VPP'
+  | 'OBUSTAVA_PGP'
   | 'POTVRDE_NIG'
   | 'POTVRDE_VG'
   | 'OVRHA'
@@ -288,6 +289,16 @@ export const PREDMET_PODRUCJA: PredmetPodrucjeMeta[] = [
     praksaPattern: /vodopravn[ea] potvrd|\bvpp\b/i,
     upravnaStvarOpis: 'izdavanja vodopravne potvrde',
     temeljniPropis: 'ZOV',
+  },
+  {
+    value: 'OBUSTAVA_PGP',
+    label: 'Obustava potvrda glavni projekt',
+    fullLabel: 'Obustava postupka izdavanja potvrde glavnog projekta',
+    group: 'vodopravni',
+    praksaCategory: 'Obustava potvrde glavnog projekta',
+    praksaPattern: /obustav[aeu]\s+(?:postupka\s+)?(?:izdavanja\s+)?potvrd[aeu]\s+glavnog\s+projekta|potvrd[aeu]\s+glavnog\s+projekta|\bobustava_pgp\b/i,
+    upravnaStvarOpis: 'obustave postupka izdavanja potvrde glavnog projekta',
+    temeljniPropis: 'ZUP',
   },
   {
     value: 'POTVRDE_NIG',

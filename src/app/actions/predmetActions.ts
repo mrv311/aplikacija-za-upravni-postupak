@@ -153,7 +153,7 @@ Iz priloženog dokumenta (koji može biti **košuljica spisa s pisarničkom nalj
   "izvorDatuma": "prijamni štambilj" | "pisarnička naljepnica" | "datum dokumenta" | "",
   "datumPredajeZalbe": "YYYY-MM-DD ili ''",
   "izvorDatumaZalbe": "prijamni štambilj I. stupnja" | "preporučena pošta" | "popratni dopis I. stupnja" | "izravno Ministarstvo" | "",
-  "podrucje": "NUV" | "VD" | "NZZV" | "NKV" | "KONCESIJA" | "ZJVD" | "VPU" | "VPD" | "VPP" | "POTVRDE_NIG" | "POTVRDE_VG" | "OVRHA" | "TROSKOVI" | "OBNOVA" | "PONISTAVANJE" | "NISTAVOST" | "PRIGOVOR" | "ODUSTANAK" | "NENADLEZNOST" | "POVRACAJ" | "ISPRAVAK" | "POTVRDE_PI" | "OBAVIJEST_ROK" | "NEUPRAVNO" | "Ostalo",
+  "podrucje": "NUV" | "VD" | "NZZV" | "NKV" | "KONCESIJA" | "ZJVD" | "VPU" | "VPD" | "VPP" | "OBUSTAVA_PGP" | "POTVRDE_NIG" | "POTVRDE_VG" | "OVRHA" | "TROSKOVI" | "OBNOVA" | "PONISTAVANJE" | "NISTAVOST" | "PRIGOVOR" | "ODUSTANAK" | "NENADLEZNOST" | "POVRACAJ" | "ISPRAVAK" | "POTVRDE_PI" | "OBAVIJEST_ROK" | "NEUPRAVNO" | "Ostalo",
   "vrstaDokumenta": "Košuljica spisa" | "Popratni dopis I. stupnja" | "Žalba" | "Prvostupanjsko rješenje" | "Dostavnica" | "Kompletni spis",
   "izravnoMinistarstvu": true | false,
   "tijeloPrvogStupnja": "npr. Hrvatske vode, VGI... ili ''",
@@ -200,7 +200,8 @@ PRAVILA ZA PODRUČJE ("podrucje" — koristi TOČNO jednu od sljedećih šifri):
   * "ZJVD" — zakup javnog vodnog dobra (JVD)
   * "VPU" — vodopravni uvjeti
   * "VPD" — vodopravna dozvola
-  * "VPP" — vodopravna potvrda
+  * "VPP" — vodopravna potvrda (NE koristiti za obustavu postupka izdavanja potvrde glavnog projekta — za to koristi "OBUSTAVA_PGP")
+  * "OBUSTAVA_PGP" — žalba na rješenje o obustavi postupka izdavanja potvrde glavnog projekta (npr. isporučitelj vodnih usluga / Vodovod i kanalizacija / javnopravno tijelo)
   * "POTVRDE_NIG" — potvrde za nezakonito izgrađene građevine (ozakonjenje)
   * "POTVRDE_VG" — potvrde za vodne građevine
 - Posebni ZUP postupci, izvanredni pravni lijekovi i ovrha:
