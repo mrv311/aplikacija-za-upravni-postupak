@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx';
 import WordExtractor from 'word-extractor';
 import {
   type PropisDocRole,
+  type PropisDocument,
   type ParsedExcelSheet,
   type ParsedDraftStructure,
   type LocalFolderScanEntry,
@@ -15,6 +16,11 @@ import {
   type PrimjedbaKategorijaTijela,
   type PrimjedbaStatus,
 } from './izrada-propisa-types';
+import {
+  detectDocumentSeries,
+  isGarbledPdfText,
+  stripLeadingOrderNumber,
+} from './izrada-propisa-versioning';
 import { parseNormativeDraft } from './propis-article-parser';
 
 // @ts-ignore
@@ -265,7 +271,8 @@ export async function parsePropisBufferLocally(
       rawText = '';
     }
     const cleanLen = rawText.replace(/\s+/g, '').length;
-    if (cleanLen < 50) {
+    if (cleanLen < 50 || isGarbledPdfText(rawText)) {
+      rawText = '';
       needsOcr = true;
     }
   } else if (ext === 'txt') {
@@ -297,7 +304,7 @@ export async function parsePropisBufferLocally(
 
 const KNOWN_SENDERS: Array<{ pattern: RegExp; label: string; category: PrimjedbaKategorijaTijela }> = [
   { pattern: /\bUZZ\b|ured\w*\s+za\s+zakonodavstv/i, label: 'Ured za zakonodavstvo Vlade RH', category: 'UZZ' },
-  { pattern: /\bMFIN\b|\bMINFIN\b|ministarstv\w*\s+financij/i, label: 'Ministarstvo financija', category: 'TDU' },
+  { pattern: /\bMFIN\b|\bMINFIN\b|\bMF\b|ministarstv\w*\s+financij/i, label: 'Ministarstvo financija', category: 'TDU' },
   { pattern: /\bMINGO\b|ministarstv\w*\s+gospodarstv/i, label: 'Ministarstvo gospodarstva', category: 'TDU' },
   { pattern: /\bMMPI\b|ministarstv\w*\s+mora|ministarstv\w*\s+promet/i, label: 'Ministarstvo mora, prometa i infrastrukture', category: 'TDU' },
   { pattern: /\bMP[ŠS]R\b|ministarstv\w*\s+poljoprivred/i, label: 'Ministarstvo poljoprivrede, šumarstva i ribarstva', category: 'TDU' },
@@ -407,13 +414,23 @@ export function extractDateFromFileName(name: string): string | undefined {
  * (npr. "Zagreb, 08. svibnja 2026.", "Datum i mjesto održavanja: 20. studenoga 2025.", "PRIJEDLOG OD 13. SIJEČNJA 2026.").
  */
 export function extractDateFromDocumentText(rawText: string): string | undefined {
-  if (!rawText) return undefined;
-  const head = rawText.slice(0, 2800);
+  if (!rawText || isGarbledPdfText(rawText)) return undefined;
+  const head = rawText
+    .slice(0, 2800)
+    .replace(/\bTagreb\b/gi, 'Zagreb')
+    .replace(/studen\s*o\s*ga?/gi, 'studenoga')
+    .replace(/siječn\s*ja/gi, 'siječnja')
+    .replace(/listopa\s*da/gi, 'listopada')
+    .replace(/prosinc\s*a/gi, 'prosinca')
+    .replace(
+      /(Zagreb|Split|Rijeka|Osijek|U\s+Zagrebu)\s*[:,]?\s*[ILl]\s*(\d)\./gi,
+      '$1, 1$2.'
+    );
 
-  // Prioritet 1: Zaglavlje s gradom ili oznakom "Datum" / "PRIJEDLOG OD"
+  // Prioritet 1: Zaglavlje s gradom ili oznakom "Datum" / "PRIJEDLOG OD" (mjesec riječima)
   const priorityWord = head.match(
     new RegExp(
-      `(?:Zagreb|Split|Rijeka|Osijek|Datum(?:\\s+i\\s+mjesto)?\\s+odr[žz]avanja|PRIJEDLOG\\s+OD|dana)\\s*[:,]?\\s*(\\d{1,2})\\.\\s*(${HR_MONTH_REGEX_PART})\\s*(20\\d{2})`,
+      `(?:Zagreb|U\\s+Zagrebu|Split|Rijeka|Osijek|Datum(?:\\s+i\\s+mjesto)?\\s+odr[žz]avanja|PRIJEDLOG\\s+OD|dana)\\s*[:,]?\\s*(\\d{1,2})\\.\\s*(${HR_MONTH_REGEX_PART})\\s*(20\\d{2})`,
       'i'
     )
   );
@@ -425,7 +442,19 @@ export function extractDateFromDocumentText(rawText: string): string | undefined
     }
   }
 
-  // Prioritet 2: Prvi puni datum s mjesecom riječima u prvih 1.500 znakova (npr. "6. svibnja 2026.")
+  // Prioritet 2: Numerički datum DD.MM.YYYY. izravno uz grad/Datum u zaglavlju (prije "Veza:" linije!)
+  const numHeader = head.slice(0, 1400).match(
+    /(?:Zagreb|U\s+Zagrebu|Split|Rijeka|Osijek|Datum)\s*[:,]?\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(202[4-9])\.?/i
+  );
+  if (numHeader) {
+    const d = Number(numHeader[1]);
+    const m = Number(numHeader[2]);
+    if (d >= 1 && d <= 31 && m >= 1 && m <= 12) {
+      return `${numHeader[3]}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+
+  // Prioritet 3: Prvi puni datum s mjesecom riječima u prvih 1.500 znakova (npr. "6. svibnja 2026.")
   const anyWord = head.slice(0, 1500).match(
     new RegExp(`(\\d{1,2})\\.\\s*(${HR_MONTH_REGEX_PART})\\s*(202[4-9])`, 'i')
   );
@@ -437,15 +466,15 @@ export function extractDateFromDocumentText(rawText: string): string | undefined
     }
   }
 
-  // Prioritet 3: Numerički datum DD.MM.YYYY. u zaglavlju (npr. "Zagreb, 14.05.2026." ili "vrijedi od 01.07.2024.")
-  const numHeader = head.slice(0, 1200).match(
-    /(?:Zagreb|Datum|od)\s*[:,]?\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(202[4-9])\.?/i
+  // Prioritet 4: Numerički datum iza "od" (npr. "vrijedi od 01.07.2024.")
+  const numOd = head.slice(0, 1200).match(
+    /\bod\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(202[4-9])\.?/i
   );
-  if (numHeader) {
-    const d = Number(numHeader[1]);
-    const m = Number(numHeader[2]);
+  if (numOd) {
+    const d = Number(numOd[1]);
+    const m = Number(numOd[2]);
     if (d >= 1 && d <= 31 && m >= 1 && m <= 12) {
-      return `${numHeader[3]}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      return `${numOd[3]}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     }
   }
 
@@ -488,17 +517,38 @@ export function classifyPropisFile(
     };
   }
 
-  // 3. Popratni akti (Tablice primjedbi, FactSheet, Podloge, Obrazloženja, Obrazac PP, PFU, Dopisi, Zaključci)
+  // 3. Mišljenja TDU / UZZ / dionika — provjeri PRIJE popratnih akata kako "Sken dopisa UZZ mišljenje.pdf" ne bi upao pod "dopis"!
+  if (
+    (/mi[šs]ljenj|mi_ljenj|o[čc]itovanj/i.test(lower) ||
+      (/primjedbe tijela/i.test(relLower) && !/tablica/i.test(lower))) &&
+    !/tablica\s+sa\s+zaprimljenim|sva\s+(?:dostavljena\s+)?mi[šs]ljenja|zaprimljena\s+sva\s+mi[šs]ljenja|tekst\s+np\b/i.test(
+      lower
+    )
+  ) {
+    const isInCabinet = /za kabinet ministrice/i.test(relLower);
+    const isStudeni = /studeni 2026/i.test(relLower) && ext !== 'doc';
+    const isStudeniDoc = /studeni 2026/i.test(relLower) && ext === 'pdf';
+    const isFinalFolder = /uredba finalno/i.test(relLower);
+    return {
+      role: 'misljenje',
+      sender: senderInfo.label,
+      date,
+      recommended: isFinalFolder || isInCabinet || isStudeniDoc || (isStudeni && ext === 'docx'),
+    };
+  }
+
+  // 4. Popratni akti (Tablice primjedbi, FactSheet, Podloge, Obrazloženja, Obrazac PP, PFU, Dopisi, Zaključci)
   if (
     /tablica\s+sa\s+zaprimljenim|factsheet|podloga|obrazlo[žz]enje|obrazac\s*pp|pfu\s+obrazac|tablica\s+promjena|dopis|zaklju[čc]ak|uvodno\s+ek|prikaz\s+realnog|odgovori\s+na\s+primjedbe|odgovor\s+ministarstvu/i.test(
       lower
     )
   ) {
     const isRecommendedSupport =
+      /uredba finalno/i.test(relLower) ||
       (/za kabinet ministrice/i.test(relLower) &&
         /2\.\s*podloga|3\.\s*tablica|4\.\s*factsheet|6\.\s*obrazac/i.test(lower)) ||
       (/studeni 2026/i.test(relLower) && /5\.\s*zaklju|tablica sa zaprimljenim/i.test(lower)) ||
-      /tablica sa zaprimljenim.*23_11__2026/i.test(lower);
+      /tablica sa zaprimljenim.*(?:23_11__2026|27_11__2026)/i.test(lower);
 
     return {
       role: 'popratni_akt',
@@ -507,34 +557,23 @@ export function classifyPropisFile(
     };
   }
 
-  // 4. Nacrti teksta propisa — provjeri PRIJE općeg pravila za mišljenja kako "Nakon primjedbi TDU... NP Uredbe" ne bi završilo u mišljenjima!
-  if (/tekst\s+np\s+uredbe|nakon\s+primjedbi\s+tdu.*np\s+uredbe|uredba\s+nuv/i.test(lower)) {
-    const isLatestNov =
-      /studeni 2026/i.test(relLower) && /11\.\s*studenog\s*2026\.docx$/i.test(lower);
-    const isMayFinal =
-      /za kabinet ministrice/i.test(relLower) && /1\.\s*tekst\s+np.*final\.docx$/i.test(lower);
-    const isFebSession = /3_2_2026.*za 3\. sjednicu.*\.docx$/i.test(lower);
-
-    return {
-      role: isLatestNov ? 'aktualni_nacrt' : 'prethodna_verzija',
-      date,
-      recommended: isLatestNov || isMayFinal || isFebSession,
-    };
-  }
-
-  // 5. Mišljenja TDU / UZZ / dionika
+  // 5. Nacrti teksta propisa — bez zakucanih datuma; reconciler automatski postavlja najnoviji nacrt kao aktualni_nacrt
   if (
-    /mi[šs]ljenje|mi_ljenje|primjedb|o[čc]itovanje/i.test(lower) ||
-    (/primjedbe tijela/i.test(relLower) && !/tablica/i.test(lower))
+    (/tekst\s+np\b|nacrt\s+prijedloga\s+(?:uredbe|pravilnika|zakona|odluke)|kona[čc]ni\s+prijedlog\s+(?:uredbe|pravilnika|zakona|odluke)|nakon\s+primjedbi\s+tdu.*np\b|uredba\s+nuv/i.test(
+      lower
+    ) &&
+      !/prezentacija/i.test(lower))
   ) {
-    const isInCabinet = /za kabinet ministrice/i.test(relLower);
-    const isStudeni = /studeni 2026/i.test(relLower) && ext !== 'doc';
-    const isStudeniDoc = /studeni 2026/i.test(relLower) && ext === 'pdf';
+    const isFullDraft =
+      /tekst\s+np\b|nacrt\s+prijedloga|kona[čc]ni\s+prijedlog/i.test(lower) && ext === 'docx';
+    const isRecommendedDraft =
+      /uredba finalno|studeni 2026|za kabinet ministrice/i.test(relLower) ||
+      /(?:^|[\s._-])final(?:no)?(?=$|[\s._\d-])|3_2_2026.*za 3\. sjednicu/i.test(lower);
+
     return {
-      role: 'misljenje',
-      sender: senderInfo.label,
+      role: isFullDraft ? 'aktualni_nacrt' : 'prethodna_verzija',
       date,
-      recommended: isInCabinet || isStudeniDoc || (isStudeni && ext === 'docx'),
+      recommended: isRecommendedDraft,
     };
   }
 
@@ -551,13 +590,52 @@ export function classifyPropisFile(
  */
 export function scanLocalPropisFolder(
   folderPath: string,
-  alreadyImportedPaths: Set<string>
+  alreadyImportedPaths: Set<string>,
+  existingDocs: PropisDocument[] = []
 ): LocalFolderScanEntry[] {
   if (!folderPath || !fs.existsSync(folderPath)) {
     return [];
   }
 
   const results: LocalFolderScanEntry[] = [];
+
+  const findExistingMatch = (
+    fullPath: string,
+    fileName: string,
+    ext: string,
+    sizeBytes: number,
+    suggestedSender?: string
+  ): PropisDocument | undefined => {
+    const byPath = existingDocs.find(
+      (d) => d.lokalnaPutanja && d.lokalnaPutanja.toLowerCase() === fullPath.toLowerCase()
+    );
+    if (byPath) return byPath;
+
+    const cleanFile = stripLeadingOrderNumber(fileName);
+    if (sizeBytes > 4096) {
+      const bySize = existingDocs.find(
+        (d) =>
+          d.velicinaBajta === sizeBytes &&
+          d.ekstenzija.toLowerCase() === ext &&
+          (stripLeadingOrderNumber(d.naziv) === cleanFile ||
+            stripLeadingOrderNumber(d.naziv).includes(cleanFile) ||
+            cleanFile.includes(stripLeadingOrderNumber(d.naziv)) ||
+            Boolean(suggestedSender && d.posiljatelj === suggestedSender))
+      );
+      if (bySize) return bySize;
+    }
+
+    if (cleanFile.length >= 6) {
+      const byName = existingDocs.find(
+        (d) =>
+          d.ekstenzija.toLowerCase() === ext &&
+          stripLeadingOrderNumber(d.naziv) === cleanFile &&
+          Math.abs(d.velicinaBajta - sizeBytes) < 1500
+      );
+      if (byName) return byName;
+    }
+    return undefined;
+  };
 
   const walk = (dir: string) => {
     let entries: fs.Dirent[] = [];
@@ -587,6 +665,17 @@ export function scanLocalPropisFolder(
       const relativePath = path.relative(folderPath, fullPath);
       const folderName = path.dirname(relativePath) === '.' ? '(glavna mapa)' : path.dirname(relativePath);
       const cls = classifyPropisFile(entry.name, relativePath);
+      const matched = findExistingMatch(fullPath, entry.name, ext, stat.size, cls.sender);
+      const isImported = alreadyImportedPaths.has(fullPath.toLowerCase()) || Boolean(matched);
+      const seriesInfo = detectDocumentSeries({
+        id: 'scan',
+        naziv: entry.name,
+        prikazniNaziv: entry.name,
+        uloga: cls.role,
+        posiljatelj: cls.sender,
+        rawText: '',
+        ekstenzija: ext,
+      });
 
       results.push({
         relativePath,
@@ -599,8 +688,10 @@ export function scanLocalPropisFolder(
         suggestedRole: cls.role,
         suggestedSender: cls.sender,
         suggestedDate: cls.date,
+        suggestedSeriesLabel: seriesInfo.serijaNaziv,
         recommended: cls.recommended,
-        alreadyImported: alreadyImportedPaths.has(fullPath.toLowerCase()),
+        alreadyImported: isImported,
+        matchedDocName: matched?.prikazniNaziv,
       });
     }
   };

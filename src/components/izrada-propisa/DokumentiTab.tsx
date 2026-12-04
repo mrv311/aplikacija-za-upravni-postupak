@@ -26,6 +26,9 @@ import {
   Calendar,
   Pencil,
   ArrowUpDown,
+  Layers,
+  History,
+  Info,
 } from 'lucide-react';
 import {
   PROPIS_DOC_ROLES,
@@ -34,6 +37,8 @@ import {
   type PropisDocRole,
   type PropisProject,
   type LocalFolderScanEntry,
+  type PropisUploadSkipInfo,
+  type PropisUploadUpgradeInfo,
 } from '@/lib/izrada-propisa-types';
 import {
   uploadPropisDocumentsAction,
@@ -43,7 +48,8 @@ import {
   deletePropisDocumentAction,
   runManualOcrOnPropisDocAction,
   runManualOcrFromUploadAction,
-  backfillDocumentMetadataAction,
+  syncVersionsAndDedupeAction,
+  setDocumentAsLatestVersionAction,
 } from '@/app/actions/izradaPropisaActions';
 
 interface DokumentiTabProps {
@@ -82,6 +88,7 @@ export function DokumentiTab({
   onRefresh,
 }: DokumentiTabProps) {
   const [roleFilter, setRoleFilter] = useState<'sve' | PropisDocRole>('sve');
+  const [versionFilter, setVersionFilter] = useState<'aktualne' | 'sve'>('aktualne');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'role_date' | 'date_desc' | 'date_asc' | 'name'>('role_date');
   const [editingDateDocId, setEditingDateDocId] = useState<string | null>(null);
@@ -95,6 +102,13 @@ export function DokumentiTab({
   const [uploading, setUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [uploadSummary, setUploadSummary] = useState<{
+    addedNames: string[];
+    upgraded: PropisUploadUpgradeInfo[];
+    skipped: PropisUploadSkipInfo[];
+    ocrCount: number;
+    errors: string[];
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const ocrFileInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingOcrDoc, setPendingOcrDoc] = useState<PropisDocument | null>(null);
@@ -108,6 +122,7 @@ export function DokumentiTab({
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [roleOverrides, setRoleOverrides] = useState<Record<string, PropisDocRole>>({});
   const [scanSearch, setScanSearch] = useState('');
+  const [scanAutoOcr, setScanAutoOcr] = useState(true);
   const [importingLocal, setImportingLocal] = useState(false);
 
   // Preglednik / uređivač dokumenta
@@ -137,6 +152,16 @@ export function DokumentiTab({
     return counts;
   }, [documents]);
 
+  const activeVersionsCount = useMemo(
+    () => documents.filter((d) => d.statusVerzije !== 'starija').length,
+    [documents]
+  );
+
+  const olderVersionsCount = useMemo(
+    () => documents.filter((d) => d.statusVerzije === 'starija').length,
+    [documents]
+  );
+
   const filteredDocs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const roleOrder: Record<PropisDocRole, number> = {
@@ -147,15 +172,21 @@ export function DokumentiTab({
       zapisnik: 4,
       popratni_akt: 5,
     };
+    const versionRank = (d: PropisDocument) =>
+      d.statusVerzije === 'zadnja' ? 0 : d.statusVerzije === 'starija' ? 2 : 1;
 
     return documents
       .filter((d) => {
+        if (versionFilter === 'aktualne' && roleFilter !== 'prethodna_verzija' && d.statusVerzije === 'starija') {
+          return false;
+        }
         if (roleFilter !== 'sve' && d.uloga !== roleFilter) return false;
         if (!q) return true;
         return (
           d.prikazniNaziv.toLowerCase().includes(q) ||
           d.naziv.toLowerCase().includes(q) ||
           (d.posiljatelj || '').toLowerCase().includes(q) ||
+          (d.serijaNaziv || '').toLowerCase().includes(q) ||
           d.rawText.toLowerCase().includes(q)
         );
       })
@@ -174,10 +205,13 @@ export function DokumentiTab({
         if (roleOrder[a.uloga] !== roleOrder[b.uloga]) {
           return roleOrder[a.uloga] - roleOrder[b.uloga];
         }
+        if (versionRank(a) !== versionRank(b)) {
+          return versionRank(a) - versionRank(b);
+        }
         return (b.datumVerzije || '0000-00-00').localeCompare(a.datumVerzije || '0000-00-00') ||
           b.createdAt.localeCompare(a.createdAt);
       });
-  }, [documents, roleFilter, searchQuery, sortBy]);
+  }, [documents, roleFilter, versionFilter, searchQuery, sortBy]);
 
   const missingDatesCount = useMemo(
     () => documents.filter((d) => !d.datumVerzije).length,
@@ -203,15 +237,22 @@ export function DokumentiTab({
   const handleBackfillMetadata = async () => {
     setBackfilling(true);
     setFeedback(null);
-    const res = await backfillDocumentMetadataAction(project.id);
+    setUploadSummary(null);
+    const res = await syncVersionsAndDedupeAction(project.id);
     setBackfilling(false);
     if (res.success && res.docs) {
       onDocumentsChange(res.docs);
+      const parts = [
+        `Prepoznato ${res.latestCount} zadnjih verzija (${res.olderCount} starijih u arhivi)`,
+      ];
+      if (res.removedDuplicatesCount > 0) parts.push(`uklonjeno duplikata: ${res.removedDuplicatesCount}`);
+      if (res.updatedDates > 0) parts.push(`popunjeno datuma: ${res.updatedDates}`);
+      if (res.updatedRoles > 0) parts.push(`ispravljeno uloga: ${res.updatedRoles}`);
+      if (res.updatedSenders > 0) parts.push(`prepoznato pošiljatelja: ${res.updatedSenders}`);
+      if (res.flaggedGarbled > 0) parts.push(`označeno oštećenih PDF-ova za OCR: ${res.flaggedGarbled}`);
       setFeedback({
         type: 'ok',
-        text: `Lokalna analiza dovršena (0 AI troška): automatski popunjeno ${res.updatedDates} datuma akata${
-          res.updatedRoles ? `, ispravljeno ${res.updatedRoles} uloga` : ''
-        }${res.updatedSenders ? `, prepoznato ${res.updatedSenders} pošiljatelja` : ''}.`,
+        text: `Sinkronizacija verzija dovršena (0 AI troška): ${parts.join(', ')}.`,
       });
       onRefresh();
     }
@@ -229,6 +270,7 @@ export function DokumentiTab({
 
     setUploading(true);
     setFeedback(null);
+    setUploadSummary(null);
     const fd = new FormData();
     fd.append('projectId', project.id);
     fd.append('uloga', uploadRole);
@@ -245,16 +287,18 @@ export function DokumentiTab({
       return;
     }
 
-    const addedCount = res.added?.length || 0;
-    const ocrPart =
-      res.ocrCount && res.ocrCount > 0
-        ? ` (${res.ocrCount} skenirani PDF automatski pročitan AI OCR-om)`
-        : ' (lokalno parsiranje · 0 AI troška)';
-    const errPart =
-      res.errors && res.errors.length > 0 ? ` Upozorenja: ${res.errors.join(' | ')}` : '';
-    setFeedback({
-      type: addedCount > 0 ? 'ok' : 'err',
-      text: `Učitano ${addedCount} datoteka${ocrPart}.${errPart}`,
+    const addedDocs = res.added || [];
+    const upgraded = res.upgraded || [];
+    const skipped = res.skipped || [];
+    const errors = res.errors || [];
+    const ocrCount = res.ocrCount || 0;
+
+    setUploadSummary({
+      addedNames: addedDocs.map((d) => `${d.prikazniNaziv}${d.statusVerzije === 'zadnja' ? ' (Zadnja verzija)' : ''}`),
+      upgraded,
+      skipped,
+      ocrCount,
+      errors,
     });
     if (fileInputRef.current) fileInputRef.current.value = '';
     onRefresh();
@@ -294,6 +338,7 @@ export function DokumentiTab({
     if (chosen.length === 0) return;
 
     setImportingLocal(true);
+    setUploadSummary(null);
     const res = await importFromLocalFolderAction(
       project.id,
       chosen.map((c) => ({
@@ -301,7 +346,8 @@ export function DokumentiTab({
         uloga: roleOverrides[c.fullPath] || c.suggestedRole,
         posiljatelj: c.suggestedSender,
         datumVerzije: c.suggestedDate,
-      }))
+      })),
+      { autoOcr: scanAutoOcr }
     );
     setImportingLocal(false);
 
@@ -311,11 +357,14 @@ export function DokumentiTab({
     }
 
     setScannerOpen(false);
-    setFeedback({
-      type: 'ok',
-      text: `Lokalno uvezeno ${res.importedCount} dokumenata (0 AI troška)${
-        res.skippedCount ? `, preskočeno već uvezenih: ${res.skippedCount}` : ''
-      }${res.errors && res.errors.length > 0 ? `. Greške: ${res.errors.join(' | ')}` : '.'}`,
+    setUploadSummary({
+      addedNames: (res.imported || []).map(
+        (d) => `${d.prikazniNaziv}${d.statusVerzije === 'zadnja' ? ' (Zadnja verzija)' : ''}`
+      ),
+      upgraded: res.upgraded || [],
+      skipped: res.skipped || [],
+      ocrCount: res.ocrCount || 0,
+      errors: res.errors || [],
     });
     onRefresh();
   };
@@ -328,18 +377,21 @@ export function DokumentiTab({
     await updatePropisDocumentAction(project.id, doc.id, { includeInAiContext: nextVal });
   };
 
-  const handleSetAsCurrentDraft = async (doc: PropisDocument) => {
-    const res = await updatePropisDocumentAction(project.id, doc.id, {
-      uloga: 'aktualni_nacrt',
-      includeInAiContext: true,
-    });
-    if (!res.error) {
-      setFeedback({
-        type: 'ok',
-        text: `„${doc.prikazniNaziv}” je postavljen kao Aktualni nacrt (prethodni je prebačen u Prethodne verzije).`,
-      });
-      onRefresh();
+  const handleSetAsLatestVersion = async (doc: PropisDocument) => {
+    setFeedback(null);
+    const res = await setDocumentAsLatestVersionAction(project.id, doc.id);
+    if (res.error) {
+      setFeedback({ type: 'err', text: res.error });
+      return;
     }
+    if (res.docs) {
+      onDocumentsChange(res.docs);
+    }
+    setFeedback({
+      type: 'ok',
+      text: `„${doc.prikazniNaziv}” je postavljen kao Zadnja verzija u svojoj seriji (starije verzije su arhivirane i isključene iz AI konteksta).`,
+    });
+    onRefresh();
   };
 
   const handleDeleteDoc = async (doc: PropisDocument) => {
@@ -499,6 +551,75 @@ export function DokumentiTab({
         </div>
       )}
 
+      {/* Strukturirani izvještaj nakon učitavanja / uvoza */}
+      {uploadSummary && (
+        <div className="p-4 rounded-2xl border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 text-xs space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Sažetak obrade paketa dokumenata:</span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                Novih: {uploadSummary.addedNames.length}
+              </span>
+              {uploadSummary.upgraded.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300">
+                  Nadograđeno OCR-om: {uploadSummary.upgraded.length}
+                </span>
+              )}
+              {uploadSummary.skipped.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                  Već u projektu (preskočeno): {uploadSummary.skipped.length}
+                </span>
+              )}
+              {uploadSummary.ocrCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
+                  AI OCR: {uploadSummary.ocrCount}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setUploadSummary(null)}
+              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {uploadSummary.addedNames.length > 0 && (
+            <div className="text-emerald-900 dark:text-emerald-200">
+              <span className="font-semibold">Dodano: </span>
+              {uploadSummary.addedNames.join(' · ')}
+            </div>
+          )}
+
+          {uploadSummary.upgraded.length > 0 && (
+            <div className="text-blue-900 dark:text-blue-200">
+              <span className="font-semibold">Nadograđeno: </span>
+              {uploadSummary.upgraded
+                .map((u) => `${u.fileName} → ${u.updatedDocTitle} (${u.reason})`)
+                .join(' · ')}
+            </div>
+          )}
+
+          {uploadSummary.skipped.length > 0 && (
+            <div className="text-slate-600 dark:text-slate-300">
+              <span className="font-semibold">Preskočeni duplikati: </span>
+              {uploadSummary.skipped
+                .map((s) => `${s.fileName} (podudara se s „${s.matchedDocTitle}”)`)
+                .join(' · ')}
+            </div>
+          )}
+
+          {uploadSummary.errors.length > 0 && (
+            <div className="text-rose-700 dark:text-rose-300">
+              <span className="font-semibold">Upozorenja: </span>
+              {uploadSummary.errors.join(' | ')}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Gornji blok: Drag & Drop Upload + 1-klik skener referentne mape */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div
@@ -617,54 +738,52 @@ export function DokumentiTab({
         </div>
       </div>
 
-      {/* Filtar po ulogama + pretraga + status AI konteksta */}
+      {/* Filtar po verzijama + ulogama + pretraga + status AI konteksta */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-slate-800">
             <button
               type="button"
-              onClick={() => setRoleFilter('sve')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                roleFilter === 'sve'
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              onClick={() => setVersionFilter('aktualne')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                versionFilter === 'aktualne'
+                  ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              Sve ({documents.length})
+              <Layers className="w-3.5 h-3.5" />
+              Aktualne / zadnje verzije ({activeVersionsCount})
             </button>
-            {PROPIS_DOC_ROLES.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setRoleFilter(r.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  roleFilter === r.id
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                {r.shortLabel} ({roleCounts[r.id] || 0})
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => setVersionFilter('sve')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                versionFilter === 'sve'
+                  ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              Sve verzije i povijest ({documents.length})
+            </button>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {missingDatesCount > 0 && (
-              <button
-                type="button"
-                disabled={backfilling}
-                onClick={handleBackfillMetadata}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-                title="Automatski pročitaj datume iz naziva i zaglavlja već učitanih dokumenata (0 AI troška)"
-              >
-                {backfilling ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Calendar className="w-3.5 h-3.5" />
-                )}
-                Auto-otkrij datume ({missingDatesCount})
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={backfilling}
+              onClick={handleBackfillMetadata}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+              title="Automatski prepoznaj zadnje verzije svih serija, ukloni duplikate i popuni datume (0 AI troška)"
+            >
+              {backfilling ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5" />
+              )}
+              Uskladi verzije i duplikate
+              {missingDatesCount > 0 ? ` (+${missingDatesCount} datuma)` : ''}
+            </button>
 
             <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1">
               <ArrowUpDown className="w-3 h-3 text-slate-400" />
@@ -700,6 +819,39 @@ export function DokumentiTab({
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setRoleFilter('sve')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                roleFilter === 'sve'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              Sve ({documents.length})
+            </button>
+            {PROPIS_DOC_ROLES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => {
+                  setRoleFilter(r.id);
+                  if (r.id === 'prethodna_verzija') setVersionFilter('sve');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  roleFilter === r.id
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                {r.shortLabel} ({roleCounts[r.id] || 0})
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Lista dokumenata */}
         {filteredDocs.length === 0 ? (
           <div className="py-12 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
@@ -723,12 +875,17 @@ export function DokumentiTab({
               const isExcel = doc.ekstenzija === 'xlsx' || doc.ekstenzija === 'xls';
               const isCurrent = doc.uloga === 'aktualni_nacrt';
 
+              const isOlder = doc.statusVerzije === 'starija';
+              const isLatest = doc.statusVerzije === 'zadnja';
+
               return (
                 <div
                   key={doc.id}
                   className={`py-3.5 px-2 flex flex-col md:flex-row md:items-center justify-between gap-3 transition-colors rounded-xl ${
                     isCurrent
                       ? 'bg-blue-50/40 dark:bg-blue-950/20 px-3 border border-blue-200/70 dark:border-blue-900/60 my-1'
+                      : isOlder
+                      ? 'opacity-75 hover:opacity-100 hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
                       : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
                   }`}
                 >
@@ -758,6 +915,27 @@ export function DokumentiTab({
                         >
                           {roleMeta.shortLabel}
                         </span>
+                        {doc.serijaNaziv &&
+                          doc.serijaNaziv !== 'Popratni / referentni akt' &&
+                          doc.serijaNaziv !== 'Mišljenje tijela / dionika' && (
+                            <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                              {doc.serijaNaziv}
+                            </span>
+                          )}
+                        {isLatest && (
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Zadnja verzija
+                            {(doc.brojVerzijaUSeriji || 1) > 1
+                              ? ` (od ${doc.brojVerzijaUSeriji})`
+                              : ''}
+                          </span>
+                        )}
+                        {isOlder && (
+                          <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                            Starija verzija
+                          </span>
+                        )}
                         <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                           .{doc.ekstenzija}
                         </span>
@@ -893,15 +1071,15 @@ export function DokumentiTab({
                       </button>
                     )}
 
-                    {doc.uloga === 'prethodna_verzija' && (
+                    {(doc.uloga === 'prethodna_verzija' || doc.statusVerzije === 'starija') && (
                       <button
                         type="button"
-                        onClick={() => handleSetAsCurrentDraft(doc)}
-                        title="Postavi ovu verziju kao Aktualni nacrt"
+                        onClick={() => handleSetAsLatestVersion(doc)}
+                        title="Postavi ovaj dokument kao Zadnju verziju u svojoj seriji"
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-xs font-semibold cursor-pointer"
                       >
                         <Star className="w-3.5 h-3.5" />
-                        Postavi kao aktualni
+                        Postavi kao zadnju
                       </button>
                     )}
 
@@ -946,6 +1124,23 @@ export function DokumentiTab({
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {versionFilter === 'aktualne' && olderVersionsCount > 0 && roleFilter !== 'prethodna_verzija' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <Info className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+              Prikazane su samo zadnje/aktivne verzije dokumenata. Skriveno starijih radnih verzija:{' '}
+              <strong>{olderVersionsCount}</strong>.
+            </span>
+            <button
+              type="button"
+              onClick={() => setVersionFilter('sve')}
+              className="font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+            >
+              Prikaži sve verzije i povijest
+            </button>
           </div>
         )}
       </div>
@@ -1049,6 +1244,15 @@ export function DokumentiTab({
                   />
                 </div>
               </div>
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={scanAutoOcr}
+                  onChange={(e) => setScanAutoOcr(e.target.checked)}
+                  className="rounded border-slate-300 text-blue-600"
+                />
+                Automatski pokreni AI OCR za skenirane ili oštećene PDF-ove pri uvozu
+              </label>
             </div>
 
             {/* Popis skeniranih datoteka */}
@@ -1107,13 +1311,19 @@ export function DokumentiTab({
                             )}
                             {entry.alreadyImported && (
                               <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-                                <Check className="w-3 h-3" /> Već uvezeno
+                                <Check className="w-3 h-3" /> Već u projektu
+                                {entry.matchedDocName ? `: ${entry.matchedDocName}` : ''}
                               </span>
                             )}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-2.5">
                             <span className="font-mono">{entry.folderName}</span>
                             <span>{formatBytes(entry.sizeBytes)}</span>
+                            {entry.suggestedSeriesLabel && (
+                              <span className="text-blue-700 dark:text-blue-300 font-medium">
+                                {entry.suggestedSeriesLabel}
+                              </span>
+                            )}
                             {entry.suggestedSender && (
                               <span className="text-amber-700 dark:text-amber-300 font-medium">
                                 {entry.suggestedSender}

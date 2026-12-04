@@ -13,6 +13,7 @@ import {
   type StressTestReport,
   type DeliverableRecord,
 } from './izrada-propisa-types';
+import { reconcileProjectDocumentVersions } from './izrada-propisa-versioning';
 import type { LegalUIMessage } from './ai-types';
 
 const BASE_DIR = path.join(process.cwd(), 'data', 'izrada-propisa');
@@ -323,30 +324,28 @@ export async function addPropisDocument(
   projectId: string,
   doc: Omit<PropisDocument, 'id' | 'projectId' | 'createdAt' | 'updatedAt'>
 ): Promise<PropisDocument> {
-  const docs = await listPropisDocuments(projectId);
+  const [project, docs] = await Promise.all([
+    getPropisProject(projectId),
+    listPropisDocuments(projectId),
+  ]);
   const now = new Date().toISOString();
 
-  if (doc.uloga === 'aktualni_nacrt') {
-    for (const d of docs) {
-      if (d.uloga === 'aktualni_nacrt') {
-        d.uloga = 'prethodna_verzija';
-        d.includeInAiContext = false;
-        d.updatedAt = now;
-      }
-    }
-  }
-
+  const createdId = crypto.randomUUID();
   const created: PropisDocument = {
     ...doc,
-    id: crypto.randomUUID(),
+    id: createdId,
     projectId,
     createdAt: now,
     updatedAt: now,
   };
 
   docs.unshift(created);
-  await savePropisDocuments(projectId, docs);
-  return created;
+  const reconciled = reconcileProjectDocumentVersions(docs, {
+    projectVrstaAkta: project?.vrstaAkta,
+    newlyAddedIds: new Set([createdId]),
+  });
+  await savePropisDocuments(projectId, reconciled.docs);
+  return reconciled.docs.find((d) => d.id === createdId) || created;
 }
 
 export async function updatePropisDocument(
@@ -354,7 +353,10 @@ export async function updatePropisDocument(
   docId: string,
   patch: Partial<PropisDocument>
 ): Promise<PropisDocument | null> {
-  const docs = await listPropisDocuments(projectId);
+  const [project, docs] = await Promise.all([
+    getPropisProject(projectId),
+    listPropisDocuments(projectId),
+  ]);
   const idx = docs.findIndex((d) => d.id === docId);
   if (idx < 0) return null;
 
@@ -363,10 +365,12 @@ export async function updatePropisDocument(
     for (const d of docs) {
       if (d.id !== docId && d.uloga === 'aktualni_nacrt') {
         d.uloga = 'prethodna_verzija';
+        d.rucnoZadnjaVerzija = false;
         d.includeInAiContext = false;
         d.updatedAt = now;
       }
     }
+    patch = { ...patch, rucnoZadnjaVerzija: true };
   }
 
   docs[idx] = {
@@ -376,15 +380,26 @@ export async function updatePropisDocument(
     projectId,
     updatedAt: now,
   };
-  await savePropisDocuments(projectId, docs);
-  return docs[idx];
+
+  const reconciled = reconcileProjectDocumentVersions(docs, {
+    projectVrstaAkta: project?.vrstaAkta,
+    preserveManualAiToggleDocId: patch.includeInAiContext !== undefined ? docId : undefined,
+  });
+  await savePropisDocuments(projectId, reconciled.docs);
+  return reconciled.docs.find((d) => d.id === docId) || docs[idx];
 }
 
 export async function deletePropisDocument(projectId: string, docId: string): Promise<boolean> {
-  const docs = await listPropisDocuments(projectId);
+  const [project, docs] = await Promise.all([
+    getPropisProject(projectId),
+    listPropisDocuments(projectId),
+  ]);
   const next = docs.filter((d) => d.id !== docId);
   if (next.length === docs.length) return false;
-  await savePropisDocuments(projectId, next);
+  const reconciled = reconcileProjectDocumentVersions(next, {
+    projectVrstaAkta: project?.vrstaAkta,
+  });
+  await savePropisDocuments(projectId, reconciled.docs);
   return true;
 }
 

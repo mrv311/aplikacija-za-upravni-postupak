@@ -54,7 +54,12 @@ function buildProjectDocumentsContext(docs: PropisDocument[]): {
         d.rawText &&
         d.rawText.trim().length > 0
     )
-    .sort((a, b) => rolePriority[a.uloga] - rolePriority[b.uloga]);
+    .sort((a, b) => {
+      const aLatest = a.statusVerzije === 'zadnja' ? 0 : 1;
+      const bLatest = b.statusVerzije === 'zadnja' ? 0 : 1;
+      if (aLatest !== bLatest) return aLatest - bLatest;
+      return rolePriority[a.uloga] - rolePriority[b.uloga];
+    });
 
   if (activeDocs.length === 0) {
     return {
@@ -82,6 +87,8 @@ function buildProjectDocumentsContext(docs: PropisDocument[]): {
 
     const header = [
       `=== [${roleLabel.toUpperCase()}] ${doc.prikazniNaziv}`,
+      doc.serijaNaziv ? `Serija: ${doc.serijaNaziv}` : null,
+      doc.statusVerzije === 'zadnja' ? 'ZADNJA VERZIJA' : null,
       doc.posiljatelj ? `Pošiljatelj: ${doc.posiljatelj}` : null,
       doc.datumVerzije ? `Verzija/datum: ${doc.datumVerzije}` : null,
     ]

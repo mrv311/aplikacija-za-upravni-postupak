@@ -104,7 +104,9 @@ export function PropisWorkspace({
 
   const localStressCriticalCount = useMemo(() => {
     if (!aktualniNacrt) return 0;
-    const excelDocs = documents.filter((d) => d.uloga === 'excel_tarife');
+    const excelDocs = documents.filter(
+      (d) => d.uloga === 'excel_tarife' && d.statusVerzije !== 'starija'
+    );
     return runLocalStressChecks(aktualniNacrt, excelDocs).filter(
       (f) => f.severity === 'kriticno' || f.severity === 'upozorenje'
     ).length;

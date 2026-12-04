@@ -356,11 +356,21 @@ export function PrimjedbeTab({
 
   const candidateTableDocs = useMemo(
     () =>
-      documents.filter(
-        (d) =>
-          (d.uloga === 'popratni_akt' || d.uloga === 'misljenje') &&
-          (d.ekstenzija === 'docx' || /tablica/i.test(d.naziv) || (d.htmlTablesCount || 0) > 0)
-      ),
+      documents
+        .filter(
+          (d) =>
+            (d.uloga === 'popratni_akt' || d.uloga === 'misljenje') &&
+            (d.ekstenzija === 'docx' || /tablica/i.test(d.naziv) || (d.htmlTablesCount || 0) > 0)
+        )
+        .sort((a, b) => {
+          const aTab = a.serijaId === 'tablica_primjedbi' ? 0 : 1;
+          const bTab = b.serijaId === 'tablica_primjedbi' ? 0 : 1;
+          if (aTab !== bTab) return aTab - bTab;
+          const aZad = a.statusVerzije === 'zadnja' ? 0 : a.statusVerzije === 'starija' ? 2 : 1;
+          const bZad = b.statusVerzije === 'zadnja' ? 0 : b.statusVerzije === 'starija' ? 2 : 1;
+          if (aZad !== bZad) return aZad - bZad;
+          return (b.datumVerzije || b.createdAt).localeCompare(a.datumVerzije || a.createdAt);
+        }),
     [documents]
   );
 
@@ -2311,6 +2321,11 @@ export function PrimjedbeTab({
                   >
                     {candidateTableDocs.map((d) => (
                       <option key={d.id} value={d.id}>
+                        {d.statusVerzije === 'zadnja'
+                          ? '[ZADNJA VERZIJA] '
+                          : d.statusVerzije === 'starija'
+                          ? '[starija] '
+                          : ''}
                         {d.prikazniNaziv} (.{d.ekstenzija})
                       </option>
                     ))}

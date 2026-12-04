@@ -148,7 +148,7 @@ export async function runStressTestAction(params: {
     return { error: 'Učitajte Aktualni nacrt propisa prije pokretanja Stress-testa.' };
   }
 
-  const excelDocs = docs.filter((d) => d.uloga === 'excel_tarife');
+  const excelDocs = docs.filter((d) => d.uloga === 'excel_tarife' && d.statusVerzije !== 'starija');
   const localFindings = runLocalStressChecks(draftDoc, excelDocs);
 
   const aiModelName =
@@ -356,9 +356,11 @@ export async function generateDeliverableAction(params: {
     return { error: 'Učitajte Aktualni nacrt propisa prije generiranja popratnih akata.' };
   }
 
-  const excelDocs = docs.filter((d) => d.uloga === 'excel_tarife');
+  const excelDocs = docs.filter((d) => d.uloga === 'excel_tarife' && d.statusVerzije !== 'starija');
   const zapisnici = docs.filter((d) => d.uloga === 'zapisnik');
-  const popratni = docs.filter((d) => d.uloga === 'popratni_akt' && d.includeInAiContext);
+  const popratni = docs.filter(
+    (d) => d.uloga === 'popratni_akt' && d.includeInAiContext && d.statusVerzije !== 'starija'
+  );
 
   const aiModelName =
     params.modelPreference === 'pro' ? 'gemini-3.1-pro-preview' : 'gemini-3.8-flash';

@@ -2,6 +2,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { generateText } from 'ai';
 import { google } from '@/lib/google';
@@ -13,7 +14,6 @@ import {
   deletePropisProject,
   listPropisDocuments,
   savePropisDocuments,
-  addPropisDocument,
   updatePropisDocument,
   deletePropisDocument,
   readPropisChatHistory,
@@ -28,6 +28,15 @@ import {
   extractDateFromDocumentText,
   SUPPORTED_PROPIS_EXTENSIONS,
 } from '@/lib/izrada-propisa-parser';
+import {
+  computeBufferSha256,
+  deduplicateExistingDocuments,
+  detectDocumentSeries,
+  findPostParseDuplicate,
+  findPreParseDuplicate,
+  isGarbledPdfText,
+  reconcileProjectDocumentVersions,
+} from '@/lib/izrada-propisa-versioning';
 import { parseNormativeDraft } from '@/lib/propis-article-parser';
 import {
   PROPIS_DOC_ROLE_MAP,
@@ -36,10 +45,20 @@ import {
   type PropisVrstaAkta,
   type PropisDocument,
   type LocalFolderScanEntry,
+  type PropisUploadSkipInfo,
+  type PropisUploadUpgradeInfo,
 } from '@/lib/izrada-propisa-types';
 import type { LegalUIMessage } from '@/lib/ai-types';
 
 const RAW_UPLOADS_BASE = path.join(process.cwd(), 'data', 'izrada-propisa');
+
+function safeRevalidate(targetPath: string) {
+  try {
+    revalidatePath(targetPath);
+  } catch {
+    // Izvan Next.js HTTP zahtjeva (npr. CLI uvozna skripta) revalidatePath nije dostupan
+  }
+}
 
 async function runGeminiOcrOnPdfBuffer(buffer: Buffer, fileName: string): Promise<string> {
   const { text } = await generateText({
@@ -79,6 +98,218 @@ function saveRawUploadForOcr(projectId: string, fileName: string, buffer: Buffer
   }
 }
 
+interface CandidateFileInput {
+  fileName: string;
+  buffer: Buffer;
+  ext: string;
+  requestedRole: 'auto' | PropisDocRole;
+  izvorDatoteke: 'upload' | 'lokalna_mapa';
+  lokalnaPutanja?: string;
+  customSender?: string;
+  customDate?: string;
+  mtimeIso?: string;
+  autoOcr: boolean;
+}
+
+async function processCandidateIntoWorkingList(
+  projectId: string,
+  candidate: CandidateFileInput,
+  workingDocs: PropisDocument[],
+  newlyAddedIds: Set<string>,
+  results: {
+    added: PropisDocument[];
+    upgraded: PropisUploadUpgradeInfo[];
+    skipped: PropisUploadSkipInfo[];
+    errors: string[];
+    ocrCount: number;
+  }
+) {
+  const { fileName, buffer, ext, requestedRole, izvorDatoteke } = candidate;
+  const sha256 = computeBufferSha256(buffer);
+  const autoCls = classifyPropisFile(fileName, candidate.lokalnaPutanja || '');
+
+  // 1. Brza deduplikacija PRIJE parsiranja / AI OCR-a (štedi tokene i vrijeme)
+  const preCheck = findPreParseDuplicate(
+    {
+      fileName,
+      ext,
+      sizeBytes: buffer.length,
+      sha256,
+      suggestedSender: candidate.customSender || autoCls.sender,
+    },
+    workingDocs
+  );
+
+  if (preCheck.action === 'skip') {
+    if (!preCheck.target.sha256) {
+      preCheck.target.sha256 = sha256;
+    }
+    if (!preCheck.target.lokalnaPutanja && candidate.lokalnaPutanja) {
+      preCheck.target.lokalnaPutanja = candidate.lokalnaPutanja;
+    }
+    results.skipped.push({
+      fileName,
+      matchedDocTitle: preCheck.target.prikazniNaziv,
+      reason: preCheck.reason,
+    });
+    return;
+  }
+
+  let role: PropisDocRole =
+    requestedRole === 'auto' ? autoCls.role : (requestedRole as PropisDocRole);
+
+  const parsed = await parsePropisBufferLocally(buffer, fileName, role);
+
+  let finalRawText = parsed.rawText;
+  let finalNeedsOcr = parsed.needsOcr;
+  let finalIzvorTeksta: PropisDocument['izvorTeksta'] = 'lokalni_parser';
+  let finalParsedDraft = parsed.parsedDraft;
+
+  // 2. Automatski AI OCR za skenirane PDF-ove ili mojibake PDF-ove (radi i na Vercelu!)
+  if (parsed.needsOcr && ext === 'pdf' && candidate.autoOcr) {
+    try {
+      const ocrText = await runGeminiOcrOnPdfBuffer(buffer, fileName);
+      if (ocrText.length >= 20) {
+        finalRawText = ocrText;
+        finalNeedsOcr = false;
+        finalIzvorTeksta = 'rucni_ai_ocr';
+        results.ocrCount += 1;
+      }
+    } catch (ocrErr: any) {
+      results.errors.push(
+        `${fileName}: automatski AI OCR nije uspio (${ocrErr?.message || 'nepoznata greška'}) — dokument je spremljen pa možete naknadno pokrenuti AI OCR.`
+      );
+    }
+  }
+
+  // 3. Naknadna korekcija uloge, pošiljatelja i datuma iz pročitanog teksta
+  const detectedSender =
+    candidate.customSender ||
+    autoCls.sender ||
+    (role === 'misljenje'
+      ? detectSenderFromText(`${fileName}\n${finalRawText.slice(0, 1800)}`).label
+      : undefined);
+
+  if (
+    requestedRole === 'auto' &&
+    role === 'misljenje' &&
+    (/tablica\s+sa\s+zaprimljenim\s+primjedbama/i.test(finalRawText.slice(0, 450)) ||
+      (/mi[šs]ljenje,\s*\*?tra[žz]i\s+se/i.test(finalRawText.slice(0, 900)) &&
+        /ured\s+za\s+zakonodavstvo/i.test(finalRawText.slice(0, 900))))
+  ) {
+    role = 'popratni_akt';
+  }
+
+  if ((role === 'aktualni_nacrt' || role === 'prethodna_verzija') && !finalParsedDraft && finalRawText) {
+    const draftCand = parseNormativeDraft(finalRawText);
+    if (draftCand.clanci.length > 0 || draftCand.preambula.length > 0) {
+      finalParsedDraft = draftCand;
+    }
+  }
+
+  const detectedDate =
+    candidate.customDate ||
+    autoCls.date ||
+    extractDateFromFileName(fileName) ||
+    extractDateFromDocumentText(finalRawText) ||
+    candidate.mtimeIso;
+
+  // 4. Post-parse deduplikacija (egzaktni tekst, cross-format akt ili nadogradnja oštećenog/praznog zapisa)
+  const postCheck = findPostParseDuplicate(
+    {
+      fileName,
+      ext,
+      sizeBytes: buffer.length,
+      sha256,
+      role,
+      sender: detectedSender,
+      date: detectedDate,
+      rawText: finalRawText,
+      needsOcr: finalNeedsOcr,
+    },
+    workingDocs
+  );
+
+  if (postCheck.action === 'skip') {
+    if (!postCheck.target.sha256 && postCheck.target.ekstenzija === ext && postCheck.target.velicinaBajta === buffer.length) {
+      postCheck.target.sha256 = sha256;
+    }
+    results.skipped.push({
+      fileName,
+      matchedDocTitle: postCheck.target.prikazniNaziv,
+      reason: postCheck.reason,
+    });
+    return;
+  }
+
+  let savedRawPath = candidate.lokalnaPutanja;
+  if (!savedRawPath && (finalNeedsOcr || ext === 'docx')) {
+    savedRawPath = saveRawUploadForOcr(projectId, fileName, buffer);
+  }
+
+  const roleMeta = PROPIS_DOC_ROLE_MAP[role];
+  const now = new Date().toISOString();
+
+  if (postCheck.action === 'upgrade') {
+    const targetIdx = workingDocs.findIndex((d) => d.id === postCheck.target.id);
+    if (targetIdx >= 0) {
+      const existingTarget = workingDocs[targetIdx];
+      const updatedDoc: PropisDocument = {
+        ...existingTarget,
+        uloga: role,
+        posiljatelj: detectedSender || existingTarget.posiljatelj,
+        datumVerzije: detectedDate || existingTarget.datumVerzije,
+        velicinaBajta: buffer.length,
+        sha256,
+        lokalnaPutanja: savedRawPath || existingTarget.lokalnaPutanja,
+        izvorTeksta: finalIzvorTeksta,
+        needsOcr: finalNeedsOcr,
+        includeInAiContext: roleMeta.defaultInAiContext && !finalNeedsOcr,
+        rawText: finalRawText,
+        htmlTablesCount: parsed.htmlTablesCount,
+        parsedDraft: finalParsedDraft,
+        excelSheets: parsed.excelSheets,
+        updatedAt: now,
+      };
+      workingDocs[targetIdx] = updatedDoc;
+      results.upgraded.push({
+        fileName,
+        updatedDocTitle: updatedDoc.prikazniNaziv,
+        reason: postCheck.reason,
+      });
+      return;
+    }
+  }
+
+  const created: PropisDocument = {
+    id: crypto.randomUUID(),
+    projectId,
+    naziv: fileName,
+    prikazniNaziv: fileName.replace(/\.[^.]+$/, ''),
+    uloga: role,
+    posiljatelj: detectedSender,
+    datumVerzije: detectedDate,
+    ekstenzija: ext,
+    velicinaBajta: buffer.length,
+    sha256,
+    izvorDatoteke,
+    lokalnaPutanja: savedRawPath,
+    izvorTeksta: finalIzvorTeksta,
+    needsOcr: finalNeedsOcr,
+    includeInAiContext: roleMeta.defaultInAiContext && !finalNeedsOcr,
+    rawText: finalRawText,
+    htmlTablesCount: parsed.htmlTablesCount,
+    parsedDraft: finalParsedDraft,
+    excelSheets: parsed.excelSheets,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  workingDocs.unshift(created);
+  newlyAddedIds.add(created.id);
+  results.added.push(created);
+}
+
 export async function listProjectsAction() {
   return listPropisProjectSummaries();
 }
@@ -101,7 +332,7 @@ export async function createPropisProjectAction(input: {
   }
   try {
     const project = await createPropisProject(input);
-    revalidatePath('/izrada-propisa');
+    safeRevalidate('/izrada-propisa');
     return { success: true, project };
   } catch (err: any) {
     return { error: err?.message || 'Greška pri kreiranju projekta.' };
@@ -131,171 +362,112 @@ export async function updatePropisProjectAction(
     ...patch,
     id: existing.id,
   });
-  revalidatePath('/izrada-propisa');
-  revalidatePath(`/izrada-propisa/${projectId}`);
+  safeRevalidate('/izrada-propisa');
+  safeRevalidate(`/izrada-propisa/${projectId}`);
   return { success: true, project: updated };
 }
 
 export async function deletePropisProjectAction(projectId: string) {
   const ok = await deletePropisProject(projectId);
   if (!ok) return { error: 'Projekt nije pronađen.' };
-  revalidatePath('/izrada-propisa');
+  safeRevalidate('/izrada-propisa');
   return { success: true };
 }
 
 /**
- * Višestruki upload dokumenata s lokalnim parsiranjem (0 AI troška za tekstualne dokumente)
- * i automatskim in-memory AI OCR-om za skenirane PDF-ove bez tekstualnog sloja (radi i na Vercelu!).
+ * Višestruki upload dokumenata s pametnom deduplikacijom, automatskim prepoznavanjem zadnjih verzija
+ * svih serija dokumenata, lokalnim parsiranjem i automatskim in-memory AI OCR-om za skenirane/oštećene PDF-ove.
  */
 export async function uploadPropisDocumentsAction(formData: FormData) {
   const projectId = String(formData.get('projectId') || '').trim();
-  const requestedRole = String(formData.get('uloga') || 'auto').trim();
-  const customSender = String(formData.get('posiljatelj') || '').trim();
-  const customDate = String(formData.get('datumVerzije') || '').trim();
+  const requestedRoleRaw = String(formData.get('uloga') || 'auto').trim();
+  const requestedRole = (requestedRoleRaw || 'auto') as 'auto' | PropisDocRole;
+  const customSender = String(formData.get('posiljatelj') || '').trim() || undefined;
+  const customDate = String(formData.get('datumVerzije') || '').trim() || undefined;
   const autoOcr = String(formData.get('autoOcr') ?? 'true') !== 'false';
   const files = formData.getAll('files') as File[];
 
   if (!projectId) return { error: 'Nedostaje ID projekta.' };
   if (!files || files.length === 0) return { error: 'Niste odabrali nijednu datoteku.' };
 
-  const added: PropisDocument[] = [];
-  const errors: string[] = [];
-  let ocrCount = 0;
+  const [project, existingDocs] = await Promise.all([
+    getPropisProject(projectId),
+    listPropisDocuments(projectId),
+  ]);
+
+  const workingDocs = [...existingDocs];
+  const newlyAddedIds = new Set<string>();
+  const results = {
+    added: [] as PropisDocument[],
+    upgraded: [] as PropisUploadUpgradeInfo[],
+    skipped: [] as PropisUploadSkipInfo[],
+    errors: [] as string[],
+    ocrCount: 0,
+  };
 
   for (const file of files) {
     try {
       const ext = (file.name.split('.').pop() || '').toLowerCase();
       if (!SUPPORTED_PROPIS_EXTENSIONS.has(ext)) {
-        errors.push(`${file.name}: nepodržan format (.${ext}). Podržani: .docx, .doc, .xlsx, .xls, .pdf, .txt`);
+        results.errors.push(
+          `${file.name}: nepodržan format (.${ext}). Podržani: .docx, .doc, .xlsx, .xls, .pdf, .txt`
+        );
         continue;
       }
 
       const arrayBuffer = await file.arrayBuffer();
       const buffer = Buffer.from(arrayBuffer);
-
-      const autoCls = classifyPropisFile(file.name);
-      const role: PropisDocRole =
-        requestedRole === 'auto'
-          ? autoCls.role
-          : (requestedRole as PropisDocRole);
-
-      const parsed = await parsePropisBufferLocally(buffer, file.name, role);
-
-      let finalRawText = parsed.rawText;
-      let finalNeedsOcr = parsed.needsOcr;
-      let finalIzvorTeksta: PropisDocument['izvorTeksta'] = 'lokalni_parser';
-      let finalParsedDraft = parsed.parsedDraft;
-
-      // Ako je PDF skeniran (bez tekstualnog sloja), odmah u memoriji odradi Gemini AI OCR — radi 100% i na Vercelu!
-      if (parsed.needsOcr && ext === 'pdf' && autoOcr) {
-        try {
-          const ocrText = await runGeminiOcrOnPdfBuffer(buffer, file.name);
-          if (ocrText.length >= 20) {
-            finalRawText = ocrText;
-            finalNeedsOcr = false;
-            finalIzvorTeksta = 'rucni_ai_ocr';
-            ocrCount++;
-            if (role === 'aktualni_nacrt' || role === 'prethodna_verzija') {
-              const candidate = parseNormativeDraft(ocrText);
-              if (candidate.clanci.length > 0 || candidate.preambula.length > 0) {
-                finalParsedDraft = candidate;
-              }
-            }
-          }
-        } catch (ocrErr: any) {
-          errors.push(
-            `${file.name}: automatski AI OCR nije uspio (${ocrErr?.message || 'nepoznata greška'}) — dokument je spremljen pa možete naknadno pokrenuti AI OCR.`
-          );
-        }
-      }
-
-      let savedRawPath: string | undefined;
-      if (finalNeedsOcr || ext === 'docx') {
-        savedRawPath = saveRawUploadForOcr(projectId, file.name, buffer);
-      }
-
-      const detectedSender =
-        customSender ||
-        autoCls.sender ||
-        (role === 'misljenje' ? detectSenderFromText(finalRawText.slice(0, 1800)).label : undefined);
-      const fileMtimeIso =
+      const mtimeIso =
         file.lastModified && file.lastModified > 0
           ? new Date(file.lastModified).toISOString().slice(0, 10)
           : undefined;
-      const detectedDate =
-        customDate ||
-        autoCls.date ||
-        extractDateFromFileName(file.name) ||
-        extractDateFromDocumentText(finalRawText) ||
-        fileMtimeIso;
 
-      const roleMeta = PROPIS_DOC_ROLE_MAP[role];
-
-      // Ako već postoji prazan (needsOcr) zapis istog naziva iz ranijeg pokušaja, ažuriraj njega umjesto stvaranja duplikata
-      const existingDocs = await listPropisDocuments(projectId);
-      const matchingEmptyStubs = existingDocs.filter(
-        (d) =>
-          d.naziv.toLowerCase() === file.name.toLowerCase() &&
-          (d.needsOcr || (d.rawText || '').trim().length < 50)
-      );
-
-      let doc: PropisDocument;
-      if (!finalNeedsOcr && matchingEmptyStubs.length > 0) {
-        const primaryStub = matchingEmptyStubs[0];
-        const updated = await updatePropisDocument(projectId, primaryStub.id, {
-          uloga: role,
-          posiljatelj: detectedSender || primaryStub.posiljatelj,
-          datumVerzije: detectedDate || primaryStub.datumVerzije,
-          velicinaBajta: file.size,
-          lokalnaPutanja: savedRawPath || primaryStub.lokalnaPutanja,
-          izvorTeksta: finalIzvorTeksta,
-          needsOcr: false,
-          includeInAiContext: roleMeta.defaultInAiContext,
-          rawText: finalRawText,
-          htmlTablesCount: parsed.htmlTablesCount,
-          parsedDraft: finalParsedDraft,
-          excelSheets: parsed.excelSheets,
-        });
-        // Ukloni eventualne dodatne prazne duplikate istog naziva
-        for (const extra of matchingEmptyStubs.slice(1)) {
-          await deletePropisDocument(projectId, extra.id);
-        }
-        doc = updated || primaryStub;
-      } else {
-        doc = await addPropisDocument(projectId, {
-          naziv: file.name,
-          prikazniNaziv: file.name.replace(/\.[^.]+$/, ''),
-          uloga: role,
-          posiljatelj: detectedSender,
-          datumVerzije: detectedDate,
-          ekstenzija: ext,
-          velicinaBajta: file.size,
+      await processCandidateIntoWorkingList(
+        projectId,
+        {
+          fileName: file.name,
+          buffer,
+          ext,
+          requestedRole,
           izvorDatoteke: 'upload',
-          lokalnaPutanja: savedRawPath,
-          izvorTeksta: finalIzvorTeksta,
-          needsOcr: finalNeedsOcr,
-          includeInAiContext: roleMeta.defaultInAiContext && !finalNeedsOcr,
-          rawText: finalRawText,
-          htmlTablesCount: parsed.htmlTablesCount,
-          parsedDraft: finalParsedDraft,
-          excelSheets: parsed.excelSheets,
-        });
-      }
-
-      added.push(doc);
+          customSender,
+          customDate,
+          mtimeIso,
+          autoOcr,
+        },
+        workingDocs,
+        newlyAddedIds,
+        results
+      );
     } catch (err: any) {
-      errors.push(`${file.name}: ${err?.message || 'Greška pri parsiranju datoteke.'}`);
+      results.errors.push(`${file.name}: ${err?.message || 'Greška pri parsiranju datoteke.'}`);
     }
   }
 
-  revalidatePath('/izrada-propisa');
-  revalidatePath(`/izrada-propisa/${projectId}`);
+  const reconciled = reconcileProjectDocumentVersions(workingDocs, {
+    projectVrstaAkta: project?.vrstaAkta,
+    newlyAddedIds,
+  });
+
+  if (results.added.length > 0 || results.upgraded.length > 0 || results.skipped.length > 0) {
+    await savePropisDocuments(projectId, reconciled.docs);
+  }
+
+  safeRevalidate('/izrada-propisa');
+  safeRevalidate(`/izrada-propisa/${projectId}`);
+
+  const docMap = new Map(reconciled.docs.map((d) => [d.id, d]));
 
   return {
-    success: added.length > 0,
-    added,
-    ocrCount,
-    errors,
+    success:
+      results.added.length > 0 || results.upgraded.length > 0 || results.skipped.length > 0,
+    added: results.added.map((d) => docMap.get(d.id) || d),
+    upgraded: results.upgraded,
+    skipped: results.skipped,
+    promotedIds: reconciled.promotedIds,
+    demotedIds: reconciled.demotedIds,
+    ocrCount: results.ocrCount,
+    errors: results.errors,
   };
 }
 
@@ -348,7 +520,7 @@ export async function scanProjectLocalFolderAction(
       .filter((p): p is string => Boolean(p))
   );
 
-  const entries = scanLocalPropisFolder(targetPath, importedPaths);
+  const entries = scanLocalPropisFolder(targetPath, importedPaths, existingDocs);
   return {
     folderPath: targetPath,
     exists: true,
@@ -357,59 +529,54 @@ export async function scanProjectLocalFolderAction(
 }
 
 /**
- * Masovni lokalni uvoz odabranih datoteka iz OneDrive mape projekta (100% lokalno, 0 AI troška).
+ * Masovni lokalni uvoz odabranih datoteka iz OneDrive mape projekta s deduplikacijom,
+ * verzioniranjem svih serija i opcijskim automatskim AI OCR-om za skenirane PDF-ove.
  */
 export async function importFromLocalFolderAction(
   projectId: string,
   selections: Array<{
     fullPath: string;
-    uloga: PropisDocRole;
+    uloga: PropisDocRole | 'auto';
     posiljatelj?: string;
     datumVerzije?: string;
-  }>
+  }>,
+  options?: { autoOcr?: boolean }
 ) {
   if (!projectId || !selections || selections.length === 0) {
     return { error: 'Niste odabrali nijednu datoteku za uvoz.' };
   }
 
-  const existingDocs = await listPropisDocuments(projectId);
-  const importedSet = new Set(
-    existingDocs
-      .map((d) => d.lokalnaPutanja?.toLowerCase())
-      .filter((p): p is string => Boolean(p))
-  );
+  const autoOcr = options?.autoOcr ?? true;
+  const [project, existingDocs] = await Promise.all([
+    getPropisProject(projectId),
+    listPropisDocuments(projectId),
+  ]);
 
-  const ordered = [...selections].sort((a, b) => {
-    if (a.uloga === 'aktualni_nacrt' && b.uloga !== 'aktualni_nacrt') return 1;
-    if (b.uloga === 'aktualni_nacrt' && a.uloga !== 'aktualni_nacrt') return -1;
-    return 0;
-  });
+  const workingDocs = [...existingDocs];
+  const newlyAddedIds = new Set<string>();
+  const results = {
+    added: [] as PropisDocument[],
+    upgraded: [] as PropisUploadUpgradeInfo[],
+    skipped: [] as PropisUploadSkipInfo[],
+    errors: [] as string[],
+    ocrCount: 0,
+  };
 
-  const imported: PropisDocument[] = [];
-  const skipped: string[] = [];
-  const errors: string[] = [];
-
-  for (const sel of ordered) {
+  for (const sel of selections) {
     const fileName = path.basename(sel.fullPath);
-    if (importedSet.has(sel.fullPath.toLowerCase())) {
-      skipped.push(fileName);
-      continue;
-    }
-
     try {
       if (!fs.existsSync(sel.fullPath)) {
-        errors.push(`${fileName}: datoteka više ne postoji na disku.`);
+        results.errors.push(`${fileName}: datoteka više ne postoji na disku.`);
+        continue;
+      }
+
+      const ext = (fileName.split('.').pop() || '').toLowerCase();
+      if (!SUPPORTED_PROPIS_EXTENSIONS.has(ext)) {
+        results.errors.push(`${fileName}: nepodržan format (.${ext}).`);
         continue;
       }
 
       const buffer = fs.readFileSync(sel.fullPath);
-      const ext = (fileName.split('.').pop() || '').toLowerCase();
-      const parsed = await parsePropisBufferLocally(buffer, fileName, sel.uloga);
-      const detectedSender =
-        sel.posiljatelj ||
-        (sel.uloga === 'misljenje'
-          ? detectSenderFromText(`${fileName}\n${parsed.rawText.slice(0, 1200)}`).label
-          : undefined);
       const statMtime = (() => {
         try {
           return fs.statSync(sel.fullPath).mtime.toISOString().slice(0, 10);
@@ -417,48 +584,56 @@ export async function importFromLocalFolderAction(
           return undefined;
         }
       })();
-      const detectedDate =
-        sel.datumVerzije ||
-        extractDateFromFileName(fileName) ||
-        extractDateFromDocumentText(parsed.rawText) ||
-        statMtime;
-      const roleMeta = PROPIS_DOC_ROLE_MAP[sel.uloga];
 
-      const doc = await addPropisDocument(projectId, {
-        naziv: fileName,
-        prikazniNaziv: fileName.replace(/\.[^.]+$/, ''),
-        uloga: sel.uloga,
-        posiljatelj: detectedSender,
-        datumVerzije: detectedDate,
-        ekstenzija: ext,
-        velicinaBajta: buffer.length,
-        izvorDatoteke: 'lokalna_mapa',
-        lokalnaPutanja: sel.fullPath,
-        izvorTeksta: 'lokalni_parser',
-        needsOcr: parsed.needsOcr,
-        includeInAiContext: roleMeta.defaultInAiContext && !parsed.needsOcr,
-        rawText: parsed.rawText,
-        htmlTablesCount: parsed.htmlTablesCount,
-        parsedDraft: parsed.parsedDraft,
-        excelSheets: parsed.excelSheets,
-      });
-
-      imported.push(doc);
-      importedSet.add(sel.fullPath.toLowerCase());
+      await processCandidateIntoWorkingList(
+        projectId,
+        {
+          fileName,
+          buffer,
+          ext,
+          requestedRole: sel.uloga || 'auto',
+          izvorDatoteke: 'lokalna_mapa',
+          lokalnaPutanja: sel.fullPath,
+          customSender: sel.posiljatelj,
+          customDate: sel.datumVerzije,
+          mtimeIso: statMtime,
+          autoOcr,
+        },
+        workingDocs,
+        newlyAddedIds,
+        results
+      );
     } catch (err: any) {
-      errors.push(`${fileName}: ${err?.message || 'Greška pri lokalnom parsiranju.'}`);
+      results.errors.push(`${fileName}: ${err?.message || 'Greška pri lokalnom parsiranju.'}`);
     }
   }
 
-  revalidatePath('/izrada-propisa');
-  revalidatePath(`/izrada-propisa/${projectId}`);
+  const reconciled = reconcileProjectDocumentVersions(workingDocs, {
+    projectVrstaAkta: project?.vrstaAkta,
+    newlyAddedIds,
+  });
+
+  if (results.added.length > 0 || results.upgraded.length > 0 || results.skipped.length > 0) {
+    await savePropisDocuments(projectId, reconciled.docs);
+  }
+
+  safeRevalidate('/izrada-propisa');
+  safeRevalidate(`/izrada-propisa/${projectId}`);
+
+  const docMap = new Map(reconciled.docs.map((d) => [d.id, d]));
 
   return {
     success: true,
-    importedCount: imported.length,
-    skippedCount: skipped.length,
-    imported,
-    errors,
+    importedCount: results.added.length,
+    upgradedCount: results.upgraded.length,
+    skippedCount: results.skipped.length,
+    ocrCount: results.ocrCount,
+    imported: results.added.map((d) => docMap.get(d.id) || d),
+    upgraded: results.upgraded,
+    skipped: results.skipped,
+    promotedIds: reconciled.promotedIds,
+    demotedIds: reconciled.demotedIds,
+    errors: results.errors,
   };
 }
 
@@ -499,16 +674,61 @@ export async function updatePropisDocumentAction(
     needsOcr: textEdited && nextText.trim().length > 50 ? false : existing.needsOcr,
   });
 
-  revalidatePath('/izrada-propisa');
-  revalidatePath(`/izrada-propisa/${projectId}`);
+  safeRevalidate('/izrada-propisa');
+  safeRevalidate(`/izrada-propisa/${projectId}`);
   return { success: true, doc: updated };
+}
+
+/**
+ * Postavlja bilo koji dokument (tekst nacrta, tablicu primjedbi, FactSheet, podlogu, obrazloženje,
+ * dopis, Excel tarife...) kao ZADNJU VERZIJU unutar njegove serije, a starije verzije prebacuje u arhivu.
+ */
+export async function setDocumentAsLatestVersionAction(projectId: string, docId: string) {
+  const [project, docs] = await Promise.all([
+    getPropisProject(projectId),
+    listPropisDocuments(projectId),
+  ]);
+  const target = docs.find((d) => d.id === docId);
+  if (!target) return { error: 'Dokument nije pronađen.' };
+
+  const targetSeries = detectDocumentSeries(target, project?.vrstaAkta);
+  const now = new Date().toISOString();
+
+  const updatedList = docs.map((d) => {
+    const s = detectDocumentSeries(d, project?.vrstaAkta);
+    if (s.serijaId !== targetSeries.serijaId) return d;
+    const isTarget = d.id === docId;
+    return {
+      ...d,
+      uloga:
+        targetSeries.serijaId === 'nacrt_propisa'
+          ? ((isTarget ? 'aktualni_nacrt' : 'prethodna_verzija') as PropisDocRole)
+          : d.uloga,
+      rucnoZadnjaVerzija: isTarget,
+      includeInAiContext: isTarget ? true : false,
+      updatedAt: now,
+    };
+  });
+
+  const reconciled = reconcileProjectDocumentVersions(updatedList, {
+    projectVrstaAkta: project?.vrstaAkta,
+  });
+  await savePropisDocuments(projectId, reconciled.docs);
+  safeRevalidate('/izrada-propisa');
+  safeRevalidate(`/izrada-propisa/${projectId}`);
+
+  return {
+    success: true,
+    doc: reconciled.docs.find((d) => d.id === docId),
+    docs: reconciled.docs,
+  };
 }
 
 export async function deletePropisDocumentAction(projectId: string, docId: string) {
   const ok = await deletePropisDocument(projectId, docId);
   if (!ok) return { error: 'Dokument nije pronađen.' };
-  revalidatePath('/izrada-propisa');
-  revalidatePath(`/izrada-propisa/${projectId}`);
+  safeRevalidate('/izrada-propisa');
+  safeRevalidate(`/izrada-propisa/${projectId}`);
   return { success: true };
 }
 
@@ -552,7 +772,7 @@ export async function runManualOcrOnPropisDocAction(projectId: string, docId: st
       parsedDraft,
     });
 
-    revalidatePath(`/izrada-propisa/${projectId}`);
+    safeRevalidate(`/izrada-propisa/${projectId}`);
     return { success: true, doc: updated };
   } catch (err: any) {
     return { error: err?.message || 'Greška pri AI OCR čitanju dokumenta.' };
@@ -601,7 +821,7 @@ export async function runManualOcrFromUploadAction(formData: FormData) {
       parsedDraft,
     });
 
-    revalidatePath(`/izrada-propisa/${projectId}`);
+    safeRevalidate(`/izrada-propisa/${projectId}`);
     return { success: true, doc: updated };
   } catch (err: any) {
     return { error: err?.message || 'Greška pri AI OCR čitanju poslane PDF datoteke.' };
@@ -627,16 +847,15 @@ export async function clearPropisChatHistoryAction(projectId: string) {
 }
 
 /**
- * Lokalno (0 AI troška) automatski prepoznaje i popunjava nedostajuće datume akata i pošiljatelje
- * iz naziva datoteke i zaglavlja već učitanih dokumenata u projektu.
+ * Lokalno (0 AI troška) otkriva datume i pošiljatelje, uklanja postojeće duplikate,
+ * označava mojibake PDF-ove za AI OCR te automatski prepoznaje serije i zadnje verzije svih dokumenata.
  */
-export async function backfillDocumentMetadataAction(projectId: string) {
+export async function syncVersionsAndDedupeAction(projectId: string) {
   const [project, docs] = await Promise.all([
     getPropisProject(projectId),
     listPropisDocuments(projectId),
   ]);
 
-  // Ako smo lokalno i postoji referentna mapa, izgradi mapu fileName -> mtime kao zadnji fallback
   const localMtimeByName = new Map<string, string>();
   if (!process.env.VERCEL && project?.referentnaMapa && fs.existsSync(project.referentnaMapa)) {
     try {
@@ -655,13 +874,22 @@ export async function backfillDocumentMetadataAction(projectId: string) {
   let updatedDates = 0;
   let updatedRoles = 0;
   let updatedSenders = 0;
+  let flaggedGarbled = 0;
   const now = new Date().toISOString();
 
-  const nextDocs = docs.map((d) => {
+  const enriched = docs.map((d) => {
+    let nextNeedsOcr = d.needsOcr;
+    let nextRawText = d.rawText;
+    if (d.ekstenzija === 'pdf' && isGarbledPdfText(d.rawText || '')) {
+      nextNeedsOcr = true;
+      nextRawText = '';
+      flaggedGarbled++;
+    }
+
     let nextDate = d.datumVerzije;
     if (!nextDate) {
       const fromName = extractDateFromFileName(d.naziv) || extractDateFromFileName(d.prikazniNaziv);
-      const fromText = extractDateFromDocumentText(d.rawText);
+      const fromText = extractDateFromDocumentText(nextRawText);
       const fromDisk = localMtimeByName.get(d.naziv.toLowerCase());
       const detected = fromName || fromText || fromDisk;
       if (detected) {
@@ -672,20 +900,32 @@ export async function backfillDocumentMetadataAction(projectId: string) {
 
     let nextRole = d.uloga;
     let nextParsedDraft = d.parsedDraft;
-    // Ispravi nacrte "Nakon primjedbi TDU i dionika NP Uredbe..." ako su pogrešno upali u "misljenje"
     if (
       d.uloga === 'misljenje' &&
-      /nakon\s+primjedbi\s+tdu.*np\s+uredbe/i.test(d.naziv)
+      (/nakon\s+primjedbi\s+tdu.*np\s+uredbe/i.test(d.naziv) ||
+        /tablica\s+sa\s+zaprimljenim\s+primjedbama/i.test(nextRawText.slice(0, 450)) ||
+        (/mi[šs]ljenje,\s*\*?tra[žz]i\s+se/i.test(nextRawText.slice(0, 900)) &&
+          /ured\s+za\s+zakonodavstvo/i.test(nextRawText.slice(0, 900))))
     ) {
-      nextRole = 'prethodna_verzija';
-      const candidate = parseNormativeDraft(d.rawText);
-      if (candidate.clanci.length > 0) nextParsedDraft = candidate;
+      nextRole = /nakon\s+primjedbi/i.test(d.naziv) ? 'prethodna_verzija' : 'popratni_akt';
+      if (nextRole === 'prethodna_verzija') {
+        const candidate = parseNormativeDraft(nextRawText);
+        if (candidate.clanci.length > 0) nextParsedDraft = candidate;
+      }
       updatedRoles++;
     }
 
-    let nextSender = d.posiljatelj;
+    // Za već uvezene dokumente kojima je datum pao na mtime ili je ranije krivo očitan iz "Veza:" linije,
+    // ponovno provjeri točniji datum iz zaglavlja teksta
+    const textDate = extractDateFromDocumentText(nextRawText);
+    if (textDate && textDate !== nextDate && d.uloga === 'misljenje') {
+      nextDate = textDate;
+      updatedDates++;
+    }
+
+    let nextSender = nextRole === 'popratni_akt' && d.uloga === 'misljenje' ? undefined : d.posiljatelj;
     if (nextRole === 'misljenje' && !nextSender) {
-      const s = detectSenderFromText(`${d.naziv}\n${d.rawText.slice(0, 1200)}`).label;
+      const s = detectSenderFromText(`${d.naziv}\n${nextRawText.slice(0, 1200)}`).label;
       if (s) {
         nextSender = s;
         updatedSenders++;
@@ -695,7 +935,9 @@ export async function backfillDocumentMetadataAction(projectId: string) {
     if (
       nextDate !== d.datumVerzije ||
       nextRole !== d.uloga ||
-      nextSender !== d.posiljatelj
+      nextSender !== d.posiljatelj ||
+      nextNeedsOcr !== d.needsOcr ||
+      nextRawText !== d.rawText
     ) {
       return {
         ...d,
@@ -703,23 +945,43 @@ export async function backfillDocumentMetadataAction(projectId: string) {
         uloga: nextRole,
         posiljatelj: nextSender,
         parsedDraft: nextParsedDraft,
+        needsOcr: nextNeedsOcr,
+        rawText: nextRawText,
+        includeInAiContext: nextNeedsOcr ? false : d.includeInAiContext,
         updatedAt: now,
       };
     }
     return d;
   });
 
-  if (updatedDates > 0 || updatedRoles > 0 || updatedSenders > 0) {
-    await savePropisDocuments(projectId, nextDocs);
-    revalidatePath('/izrada-propisa');
-    revalidatePath(`/izrada-propisa/${projectId}`);
-  }
+  const deduped = deduplicateExistingDocuments(enriched);
+  const reconciled = reconcileProjectDocumentVersions(deduped.docs, {
+    projectVrstaAkta: project?.vrstaAkta,
+  });
+
+  await savePropisDocuments(projectId, reconciled.docs);
+  safeRevalidate('/izrada-propisa');
+  safeRevalidate(`/izrada-propisa/${projectId}`);
+
+  const latestCount = reconciled.docs.filter((d) => d.statusVerzije === 'zadnja').length;
+  const olderCount = reconciled.docs.filter((d) => d.statusVerzije === 'starija').length;
 
   return {
     success: true,
     updatedDates,
     updatedRoles,
     updatedSenders,
-    docs: nextDocs,
+    flaggedGarbled,
+    removedDuplicatesCount: deduped.removedIds.length,
+    latestCount,
+    olderCount,
+    docs: reconciled.docs,
   };
+}
+
+/**
+ * Zadržano radi kompatibilnosti sa starijim pozivima iz sučelja.
+ */
+export async function backfillDocumentMetadataAction(projectId: string) {
+  return syncVersionsAndDedupeAction(projectId);
 }

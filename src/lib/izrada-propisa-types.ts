@@ -122,6 +122,8 @@ export interface ParsedExcelSheet {
   markdown: string;
 }
 
+export type PropisVersionStatus = 'zadnja' | 'starija' | 'samostalni';
+
 export interface PropisDocument {
   id: string;
   projectId: string;
@@ -132,6 +134,12 @@ export interface PropisDocument {
   datumVerzije?: string;
   ekstenzija: string;
   velicinaBajta: number;
+  sha256?: string;
+  serijaId?: string;
+  serijaNaziv?: string;
+  statusVerzije?: PropisVersionStatus;
+  brojVerzijaUSeriji?: number;
+  rucnoZadnjaVerzija?: boolean;
   izvorDatoteke: 'upload' | 'lokalna_mapa';
   lokalnaPutanja?: string;
   izvorTeksta: 'lokalni_parser' | 'rucni_ai_ocr' | 'rucno_uredeno';
@@ -184,8 +192,22 @@ export interface LocalFolderScanEntry {
   suggestedRole: PropisDocRole;
   suggestedSender?: string;
   suggestedDate?: string;
+  suggestedSeriesLabel?: string;
   recommended: boolean;
   alreadyImported: boolean;
+  matchedDocName?: string;
+}
+
+export interface PropisUploadSkipInfo {
+  fileName: string;
+  matchedDocTitle: string;
+  reason: 'identican_binarno' | 'identican_tekst' | 'isti_akt_drugi_format' | 'ista_velicina_i_naziv';
+}
+
+export interface PropisUploadUpgradeInfo {
+  fileName: string;
+  updatedDocTitle: string;
+  reason: string;
 }
 
 // ============================================================================
