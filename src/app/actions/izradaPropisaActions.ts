@@ -149,6 +149,7 @@ async function processCandidateIntoWorkingList(
     }
     results.skipped.push({
       fileName,
+      matchedDocId: preCheck.target.id,
       matchedDocTitle: preCheck.target.prikazniNaziv,
       reason: preCheck.reason,
     });
@@ -236,6 +237,7 @@ async function processCandidateIntoWorkingList(
     }
     results.skipped.push({
       fileName,
+      matchedDocId: postCheck.target.id,
       matchedDocTitle: postCheck.target.prikazniNaziv,
       reason: postCheck.reason,
     });
@@ -274,6 +276,7 @@ async function processCandidateIntoWorkingList(
       workingDocs[targetIdx] = updatedDoc;
       results.upgraded.push({
         fileName,
+        updatedDocId: updatedDoc.id,
         updatedDocTitle: updatedDoc.prikazniNaziv,
         reason: postCheck.reason,
       });
@@ -457,6 +460,23 @@ export async function uploadPropisDocumentsAction(formData: FormData) {
   safeRevalidate(`/izrada-propisa/${projectId}`);
 
   const docMap = new Map(reconciled.docs.map((d) => [d.id, d]));
+  const resolvedMap = new Map<string, PropisDocument>();
+  for (const d of results.added) {
+    const item = docMap.get(d.id) || d;
+    resolvedMap.set(item.id, item);
+  }
+  for (const u of results.upgraded) {
+    if (u.updatedDocId) {
+      const item = docMap.get(u.updatedDocId);
+      if (item) resolvedMap.set(item.id, item);
+    }
+  }
+  for (const s of results.skipped) {
+    if (s.matchedDocId) {
+      const item = docMap.get(s.matchedDocId);
+      if (item) resolvedMap.set(item.id, item);
+    }
+  }
 
   return {
     success:
@@ -464,6 +484,8 @@ export async function uploadPropisDocumentsAction(formData: FormData) {
     added: results.added.map((d) => docMap.get(d.id) || d),
     upgraded: results.upgraded,
     skipped: results.skipped,
+    resolvedDocs: Array.from(resolvedMap.values()),
+    allDocs: reconciled.docs,
     promotedIds: reconciled.promotedIds,
     demotedIds: reconciled.demotedIds,
     ocrCount: results.ocrCount,

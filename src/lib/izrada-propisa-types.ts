@@ -200,12 +200,14 @@ export interface LocalFolderScanEntry {
 
 export interface PropisUploadSkipInfo {
   fileName: string;
+  matchedDocId?: string;
   matchedDocTitle: string;
   reason: 'identican_binarno' | 'identican_tekst' | 'isti_akt_drugi_format' | 'ista_velicina_i_naziv';
 }
 
 export interface PropisUploadUpgradeInfo {
   fileName: string;
+  updatedDocId?: string;
   updatedDocTitle: string;
   reason: string;
 }

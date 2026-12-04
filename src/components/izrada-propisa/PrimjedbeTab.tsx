@@ -345,7 +345,16 @@ export function PrimjedbeTab({
   }, [workshopMessages, workshopLoading, workshopItem]);
 
   const opinionDocs = useMemo(
-    () => documents.filter((d) => d.uloga === 'misljenje' && !d.needsOcr),
+    () =>
+      documents
+        .filter((d) => d.uloga === 'misljenje' && !d.needsOcr)
+        .sort((a, b) => {
+          const rank = (d: PropisDocument) =>
+            d.statusVerzije === 'zadnja' ? 0 : d.statusVerzije === 'starija' ? 2 : 1;
+          const rDiff = rank(a) - rank(b);
+          if (rDiff !== 0) return rDiff;
+          return (b.datumVerzije || b.createdAt).localeCompare(a.datumVerzije || a.createdAt);
+        }),
     [documents]
   );
 
@@ -533,8 +542,17 @@ export function PrimjedbeTab({
     }
 
     const uploadRes = await uploadPropisDocumentsAction(fd);
-    if (uploadRes.error || !uploadRes.added || uploadRes.added.length === 0) {
+    const addedDocs = uploadRes.added || [];
+    const upgradedInfo = uploadRes.upgraded || [];
+    const skippedInfo = uploadRes.skipped || [];
+    const targetDocs =
+      uploadRes.resolvedDocs && uploadRes.resolvedDocs.length > 0
+        ? uploadRes.resolvedDocs
+        : addedDocs;
+
+    if (uploadRes.error || targetDocs.length === 0) {
       setUploadingOpinionStage(null);
+      setUploadOpinionOpen(false);
       setFeedback({
         type: 'err',
         text:
@@ -547,21 +565,36 @@ export function PrimjedbeTab({
     }
 
     if (onDocumentsChange) {
-      onDocumentsChange([...uploadRes.added, ...documents]);
+      if (uploadRes.allDocs && uploadRes.allDocs.length > 0) {
+        onDocumentsChange(uploadRes.allDocs);
+      } else {
+        const seen = new Set(targetDocs.map((d) => d.id));
+        onDocumentsChange([...targetDocs, ...documents.filter((d) => !seen.has(d.id))]);
+      }
     }
     if (onRefresh) onRefresh();
 
-    const readableAdded = uploadRes.added.filter(
+    const readableTargets = targetDocs.filter(
       (d) => !d.needsOcr && d.rawText && d.rawText.trim().length > 20
     );
 
-    if (uploadOpinionAutoExtract && readableAdded.length > 0) {
+    const statusNotes: string[] = [];
+    if (addedDocs.length > 0) statusNotes.push(`novih: ${addedDocs.length}`);
+    if (upgradedInfo.length > 0) statusNotes.push(`nadograđeno OCR-om: ${upgradedInfo.length}`);
+    if (skippedInfo.length > 0) {
+      statusNotes.push(`već u projektu (bez duplikata): ${skippedInfo.length}`);
+    }
+    const statusSummary = statusNotes.length > 0 ? ` (${statusNotes.join(', ')})` : '';
+
+    if (uploadOpinionAutoExtract && readableTargets.length > 0) {
       setUploadingOpinionStage(
-        'AI izdvaja pojedinačne primjedbe po člancima i sastavlja prijedloge odgovora...'
+        skippedInfo.length > 0 && addedDocs.length === 0
+          ? 'Dokument je već u projektu — AI izdvaja pojedinačne primjedbe po člancima...'
+          : 'AI izdvaja pojedinačne primjedbe po člancima i sastavlja prijedloge odgovora...'
       );
       const extractRes = await extractPrimjedbeFromDocsAction({
         projectId: project.id,
-        docIds: readableAdded.map((d) => d.id),
+        docIds: readableTargets.map((d) => d.id),
         modelPreference: uploadOpinionModel,
       });
       setUploadingOpinionStage(null);
@@ -571,9 +604,7 @@ export function PrimjedbeTab({
         setUploadOpinionFiles([]);
         setFeedback({
           type: 'err',
-          text: `Dokument je spremljen u projekt (${
-            uploadRes.ocrCount ? 'AI OCR dovršen' : 'tekst pročitan'
-          }), ali AI izdvajanje primjedbi nije uspjelo: ${extractRes.error}`,
+          text: `Dokument je spremljen u projekt${statusSummary}, ali AI izdvajanje primjedbi nije uspjelo: ${extractRes.error}`,
         });
         return;
       }
@@ -596,8 +627,8 @@ export function PrimjedbeTab({
       setUploadOpinionSender('');
       setFeedback({
         type: 'ok',
-        text: `Učitano ${uploadRes.added.length} mišljenje${
-          uploadRes.ocrCount && uploadRes.ocrCount > 0 ? ' (skenirani PDF pročitan AI OCR-om)' : ''
+        text: `Obrađeno ${targetDocs.length} mišljenje${statusSummary}${
+          uploadRes.ocrCount && uploadRes.ocrCount > 0 ? ' · skenirani PDF pročitan AI OCR-om' : ''
         } i izdvojeno ${extractRes.extractedCount} strukturiranih primjedbi po člancima s prijedlozima odgovora.`,
       });
       return;
@@ -608,12 +639,16 @@ export function PrimjedbeTab({
     setUploadOpinionFiles([]);
     setUploadOpinionSender('');
     setFeedback({
-      type: readableAdded.length > 0 ? 'ok' : 'err',
+      type: readableTargets.length > 0 ? 'ok' : 'err',
       text:
-        readableAdded.length > 0
-          ? `Učitano ${uploadRes.added.length} mišljenje u projekt${
-              uploadRes.ocrCount ? ' (AI OCR dovršen)' : ''
-            }. Sada ga možete odabrati pod „AI izdvoji iz mišljenja”.`
+        readableTargets.length > 0
+          ? `${
+              skippedInfo.length > 0 && addedDocs.length === 0 && upgradedInfo.length === 0
+                ? `Dokument „${readableTargets.map((d) => d.prikazniNaziv).join(', ')}” već postoji u projektu (duplikat preskočen)`
+                : `Učitano ${targetDocs.length} mišljenje u projekt${statusSummary}${
+                    uploadRes.ocrCount ? ' (AI OCR dovršen)' : ''
+                  }`
+            }. Možete ga odabrati pod „AI izdvoji iz mišljenja”.`
           : `Dokument je spremljen, ali je skeniran bez čitljivog teksta${
               uploadRes.errors?.length ? `: ${uploadRes.errors.join(' | ')}` : '.'
             }`,
@@ -2238,11 +2273,24 @@ export function PrimjedbeTab({
                             className="rounded border-slate-300 text-indigo-600"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="font-bold text-slate-900 dark:text-white truncate">
-                              {doc.prikazniNaziv}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-slate-900 dark:text-white truncate">
+                                {doc.prikazniNaziv}
+                              </span>
+                              {doc.statusVerzije === 'zadnja' && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                  Zadnja verzija
+                                </span>
+                              )}
+                              {doc.statusVerzije === 'starija' && (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                  Raniji ciklus
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] text-slate-500">
-                              {doc.posiljatelj || 'Pošiljatelj će se prepoznati iz teksta'} ·{' '}
+                              {doc.posiljatelj || 'Pošiljatelj će se prepoznati iz teksta'}
+                              {doc.datumVerzije ? ` · ${doc.datumVerzije}` : ''} ·{' '}
                               {doc.rawText.length.toLocaleString('hr-HR')} znakova
                             </div>
                           </div>
