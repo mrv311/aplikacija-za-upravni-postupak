@@ -134,7 +134,7 @@ export function Sidebar() {
   return (
     <>
       {/* Mobilni plutajući gumb (samo na malim ekranima) */}
-      <div className="lg:hidden fixed top-3 left-3 z-40">
+      <div className="print:hidden lg:hidden fixed top-3 left-3 z-40">
         <button
           type="button"
           onClick={() => setMobileOpen(!mobileOpen)}
@@ -149,13 +149,13 @@ export function Sidebar() {
       {mobileOpen && (
         <div
           onClick={() => setMobileOpen(false)}
-          className="lg:hidden fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-30 transition-opacity"
+          className="print:hidden lg:hidden fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-30 transition-opacity"
         />
       )}
 
       {/* Glavna bočna traka */}
       <aside
-        className={`fixed lg:static top-0 left-0 h-screen z-40 bg-slate-900 dark:bg-slate-950 text-slate-200 border-r border-slate-800/80 dark:border-slate-800/60 flex flex-col shadow-xl shrink-0 transition-all duration-200 ease-in-out ${
+        className={`print:hidden fixed lg:static top-0 left-0 h-screen z-40 bg-slate-900 dark:bg-slate-950 text-slate-200 border-r border-slate-800/80 dark:border-slate-800/60 flex flex-col shadow-xl shrink-0 transition-all duration-200 ease-in-out ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         } ${isCollapsed ? 'lg:w-[76px]' : 'lg:w-64'} w-64`}
       >

@@ -1,4 +1,13 @@
-import { getIshodMeta, getPodrucjeFullLabel, type EnrichedPredmet, type PredmetPodrucje, type PredmetIshod } from './predmet-meta';
+import * as XLSX from 'xlsx';
+import {
+  formatIsoDateHr,
+  getIshodMeta,
+  getPodrucjeFullLabel,
+  normalizeDateToIso,
+  type EnrichedPredmet,
+  type PredmetPodrucje,
+  type PredmetIshod,
+} from './predmet-meta';
 
 export type ReportPeriodPreset =
   | 'ova-godina'
@@ -599,4 +608,501 @@ export function exportReportToCsv(predmeti: EnrichedPredmet[], filename?: string
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+export type ReportExportColumnId =
+  | 'rbr'
+  | 'stranka'
+  | 'klasa'
+  | 'datum_zaprimanja'
+  | 'urbroj'
+  | 'podrucje'
+  | 'sluzbenik'
+  | 'datum_predaje_zalbe'
+  | 'datum_rjesavanja'
+  | 'trajanje'
+  | 'zup_rok'
+  | 'status_ishod'
+  | 'napomena';
+
+export type ReportSortOption =
+  | 'zaprimanje-desc'
+  | 'zaprimanje-asc'
+  | 'stranka-asc'
+  | 'klasa-asc'
+  | 'klasa-desc';
+
+export interface PrintExportConfig {
+  columns: ReportExportColumnId[];
+  sortBy: ReportSortOption;
+  showSubtitle: boolean;
+  showOfficialHeader: boolean;
+  showSignatureBlock: boolean;
+  orientation: 'portrait' | 'landscape';
+  fontSize: 'normal' | 'compact';
+}
+
+export interface ReportExportColumnMeta {
+  id: ReportExportColumnId;
+  label: string;
+  header: string;
+  minWidth: number;
+  maxWidth: number;
+  align: 'left' | 'center' | 'right';
+  isDate?: boolean;
+  isMono?: boolean;
+  isNumber?: boolean;
+}
+
+export const REPORT_EXPORT_COLUMNS: ReportExportColumnMeta[] = [
+  {
+    id: 'rbr',
+    label: 'R. br.',
+    header: 'R. br.',
+    minWidth: 7,
+    maxWidth: 9,
+    align: 'center',
+    isNumber: true,
+  },
+  {
+    id: 'stranka',
+    label: 'Stranka / Žalitelj (Naziv)',
+    header: 'Stranka / Žalitelj',
+    minWidth: 26,
+    maxWidth: 48,
+    align: 'left',
+  },
+  {
+    id: 'klasa',
+    label: 'Klasa',
+    header: 'Klasa',
+    minWidth: 22,
+    maxWidth: 28,
+    align: 'left',
+    isMono: true,
+  },
+  {
+    id: 'datum_zaprimanja',
+    label: 'Datum zaprimanja',
+    header: 'Datum zaprimanja',
+    minWidth: 16,
+    maxWidth: 19,
+    align: 'center',
+    isDate: true,
+  },
+  {
+    id: 'urbroj',
+    label: 'Urbroj',
+    header: 'Urbroj',
+    minWidth: 18,
+    maxWidth: 26,
+    align: 'left',
+    isMono: true,
+  },
+  {
+    id: 'podrucje',
+    label: 'Upravno područje',
+    header: 'Upravno područje',
+    minWidth: 22,
+    maxWidth: 34,
+    align: 'left',
+  },
+  {
+    id: 'sluzbenik',
+    label: 'Obrađivač',
+    header: 'Obrađivač',
+    minWidth: 18,
+    maxWidth: 28,
+    align: 'left',
+  },
+  {
+    id: 'datum_predaje_zalbe',
+    label: 'Datum predaje žalbe',
+    header: 'Predaja žalbe',
+    minWidth: 16,
+    maxWidth: 19,
+    align: 'center',
+    isDate: true,
+  },
+  {
+    id: 'datum_rjesavanja',
+    label: 'Datum rješavanja / potpisa',
+    header: 'Riješeno / Potpis',
+    minWidth: 16,
+    maxWidth: 20,
+    align: 'center',
+    isDate: true,
+  },
+  {
+    id: 'trajanje',
+    label: 'Trajanje (dana)',
+    header: 'Trajanje (d.)',
+    minWidth: 12,
+    maxWidth: 15,
+    align: 'right',
+    isNumber: true,
+  },
+  {
+    id: 'zup_rok',
+    label: 'ZUP rok (60 d.)',
+    header: 'ZUP rok (60 d.)',
+    minWidth: 20,
+    maxWidth: 30,
+    align: 'left',
+  },
+  {
+    id: 'status_ishod',
+    label: 'Status / Ishod',
+    header: 'Status / Ishod',
+    minWidth: 18,
+    maxWidth: 34,
+    align: 'left',
+  },
+  {
+    id: 'napomena',
+    label: 'Napomena',
+    header: 'Napomena',
+    minWidth: 24,
+    maxWidth: 50,
+    align: 'left',
+  },
+];
+
+export const REPORT_EXPORT_COLUMNS_MAP = new Map<ReportExportColumnId, ReportExportColumnMeta>(
+  REPORT_EXPORT_COLUMNS.map((c) => [c.id, c])
+);
+
+export const REPORT_EXPORT_PRESETS: Array<{
+  id: 'osnovni' | 'uredski' | 'detaljni';
+  label: string;
+  description: string;
+  columns: ReportExportColumnId[];
+  orientation: 'portrait' | 'landscape';
+}> = [
+  {
+    id: 'osnovni',
+    label: 'Osnovni popis',
+    description: 'R. br., Naziv stranke, Klasa, Datum zaprimanja',
+    columns: ['rbr', 'stranka', 'klasa', 'datum_zaprimanja'],
+    orientation: 'portrait',
+  },
+  {
+    id: 'uredski',
+    label: 'Uredski popis',
+    description: 'Klasa, Stranka, Područje, Zaprimljeno, Obrađivač, Status',
+    columns: ['rbr', 'klasa', 'stranka', 'podrucje', 'datum_zaprimanja', 'sluzbenik', 'status_ishod'],
+    orientation: 'landscape',
+  },
+  {
+    id: 'detaljni',
+    label: 'Svi podaci',
+    description: 'Potpuna evidencija sa svim stupcima',
+    columns: [
+      'rbr',
+      'klasa',
+      'urbroj',
+      'stranka',
+      'podrucje',
+      'sluzbenik',
+      'datum_zaprimanja',
+      'datum_predaje_zalbe',
+      'datum_rjesavanja',
+      'trajanje',
+      'zup_rok',
+      'status_ishod',
+      'napomena',
+    ],
+    orientation: 'landscape',
+  },
+];
+
+export const DEFAULT_PRINT_EXPORT_CONFIG: PrintExportConfig = {
+  columns: ['rbr', 'stranka', 'klasa', 'datum_zaprimanja'],
+  sortBy: 'zaprimanje-desc',
+  showSubtitle: true,
+  showOfficialHeader: true,
+  showSignatureBlock: false,
+  orientation: 'portrait',
+  fontSize: 'normal',
+};
+
+/**
+ * Sortira predmete za ispis i Excel izvoz prema odabranom kriteriju.
+ */
+export function sortPredmetiForExport(
+  predmeti: EnrichedPredmet[],
+  sortBy: ReportSortOption
+): EnrichedPredmet[] {
+  const copy = [...predmeti];
+  const compareIsoDates = (aIso: string, bIso: string, dir: 'asc' | 'desc'): number => {
+    if (!aIso && !bIso) return 0;
+    if (!aIso) return 1;
+    if (!bIso) return -1;
+    return dir === 'asc' ? aIso.localeCompare(bIso) : bIso.localeCompare(aIso);
+  };
+
+  copy.sort((a, b) => {
+    switch (sortBy) {
+      case 'zaprimanje-desc': {
+        const cmp = compareIsoDates(
+          normalizeDateToIso(a.datum_zaprimanja),
+          normalizeDateToIso(b.datum_zaprimanja),
+          'desc'
+        );
+        if (cmp !== 0) return cmp;
+        return (a.klasa || '').localeCompare(b.klasa || '', 'hr', { numeric: true, sensitivity: 'base' });
+      }
+      case 'zaprimanje-asc': {
+        const cmp = compareIsoDates(
+          normalizeDateToIso(a.datum_zaprimanja),
+          normalizeDateToIso(b.datum_zaprimanja),
+          'asc'
+        );
+        if (cmp !== 0) return cmp;
+        return (a.klasa || '').localeCompare(b.klasa || '', 'hr', { numeric: true, sensitivity: 'base' });
+      }
+      case 'stranka-asc': {
+        return (a.stranka || '').localeCompare(b.stranka || '', 'hr', {
+          numeric: true,
+          sensitivity: 'base',
+        });
+      }
+      case 'klasa-asc': {
+        return (a.klasa || '').localeCompare(b.klasa || '', 'hr', {
+          numeric: true,
+          sensitivity: 'base',
+        });
+      }
+      case 'klasa-desc': {
+        return (b.klasa || '').localeCompare(a.klasa || '', 'hr', {
+          numeric: true,
+          sensitivity: 'base',
+        });
+      }
+      default:
+        return 0;
+    }
+  });
+
+  return copy;
+}
+
+/**
+ * Vraća formatirani tekst ćelije za zadani stupac u prikazu za ispis / pregled.
+ */
+export function getPredmetExportCellText(
+  p: EnrichedPredmet,
+  columnId: ReportExportColumnId,
+  rowIndex: number
+): string {
+  switch (columnId) {
+    case 'rbr':
+      return `${rowIndex + 1}.`;
+    case 'stranka':
+      return p.stranka || 'Nepoznata stranka';
+    case 'klasa':
+      return p.klasa || '—';
+    case 'urbroj':
+      return p.urbroj || '—';
+    case 'podrucje':
+      return getPodrucjeFullLabel(p.podrucje);
+    case 'sluzbenik':
+      return p.sluzbenik_ime || 'U mom radu';
+    case 'datum_zaprimanja':
+      return formatIsoDateHr(p.datum_zaprimanja) || '—';
+    case 'datum_predaje_zalbe':
+      return formatIsoDateHr(p.datum_predaje_zalbe) || '—';
+    case 'datum_rjesavanja':
+      return formatIsoDateHr(p.datum_rjesavanja || p.datum_slanja_na_potpis) || '—';
+    case 'trajanje': {
+      const duration = getPredmetDurationInfo(p);
+      return duration.hasAppealDate ? `${duration.days} dana` : '—';
+    }
+    case 'zup_rok': {
+      const duration = getPredmetDurationInfo(p);
+      return duration.statusLabel;
+    }
+    case 'status_ishod':
+      return (
+        p.ishod ||
+        (p.status === 'arhiviran'
+          ? 'Arhiviran (A/A)'
+          : p.faza === 'Na potpisu'
+          ? 'Na potpisu'
+          : 'U radu')
+      );
+    case 'napomena':
+      return (p.napomena || '').replace(/\r?\n/g, ' ').trim() || '—';
+    default:
+      return '';
+  }
+}
+
+function isoToExcelSerial(rawDate: string | undefined | null): number | null {
+  const iso = normalizeDateToIso(rawDate);
+  if (!iso) return null;
+  const parts = iso.split('-');
+  if (parts.length !== 3) return null;
+  const y = Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return null;
+  return Math.round(Date.UTC(y, m - 1, d) / 86400000 + 25569);
+}
+
+/**
+ * Izvozi filtrirani i prilagođeni popis predmeta u izvornu Microsoft Excel (.xlsx) radnu knjigu
+ * s odabranim stupcima, auto-širinom stupaca, ispravnim datumima i aktivnim AutoFilterom.
+ */
+export function exportPredmetiToExcel(
+  predmeti: EnrichedPredmet[],
+  options: {
+    columns: ReportExportColumnId[];
+    sortBy: ReportSortOption;
+    title: string;
+    subtitle?: string;
+    filename?: string;
+  }
+): void {
+  const activeColumns = (options.columns.length > 0
+    ? options.columns
+    : DEFAULT_PRINT_EXPORT_CONFIG.columns
+  ).filter((colId) => REPORT_EXPORT_COLUMNS_MAP.has(colId));
+
+  const sorted = sortPredmetiForExport(predmeti, options.sortBy);
+  const headers = activeColumns.map((colId) => REPORT_EXPORT_COLUMNS_MAP.get(colId)!.header);
+
+  const ws: XLSX.WorkSheet = XLSX.utils.aoa_to_sheet([headers]);
+
+  const maxLens = headers.map((h) => h.length);
+
+  sorted.forEach((p, rowIdx) => {
+    const excelRow = rowIdx + 1;
+    const duration = getPredmetDurationInfo(p);
+
+    activeColumns.forEach((colId, colIdx) => {
+      const cellRef = XLSX.utils.encode_cell({ r: excelRow, c: colIdx });
+      const meta = REPORT_EXPORT_COLUMNS_MAP.get(colId)!;
+      let cellObj: XLSX.CellObject;
+      let displayLen = 0;
+
+      if (colId === 'rbr') {
+        const val = rowIdx + 1;
+        cellObj = { t: 'n', v: val };
+        displayLen = String(val).length;
+      } else if (colId === 'trajanje') {
+        if (duration.hasAppealDate) {
+          cellObj = { t: 'n', v: duration.days };
+          displayLen = String(duration.days).length;
+        } else {
+          cellObj = { t: 's', v: '' };
+          displayLen = 0;
+        }
+      } else if (
+        colId === 'datum_zaprimanja' ||
+        colId === 'datum_predaje_zalbe' ||
+        colId === 'datum_rjesavanja'
+      ) {
+        const rawDate =
+          colId === 'datum_zaprimanja'
+            ? p.datum_zaprimanja
+            : colId === 'datum_predaje_zalbe'
+            ? p.datum_predaje_zalbe
+            : p.datum_rjesavanja || p.datum_slanja_na_potpis;
+        const serial = isoToExcelSerial(rawDate);
+        if (serial !== null) {
+          cellObj = { t: 'n', v: serial, z: 'dd.mm.yyyy.' };
+          displayLen = 11;
+        } else {
+          cellObj = { t: 's', v: '' };
+          displayLen = 0;
+        }
+      } else {
+        let textVal = '';
+        switch (colId) {
+          case 'stranka':
+            textVal = (p.stranka || '').replace(/\r?\n/g, ' ').trim();
+            break;
+          case 'klasa':
+            textVal = (p.klasa || '').replace(/\r?\n/g, ' ').trim();
+            break;
+          case 'urbroj':
+            textVal = (p.urbroj || '').replace(/\r?\n/g, ' ').trim();
+            break;
+          case 'podrucje':
+            textVal = getPodrucjeFullLabel(p.podrucje);
+            break;
+          case 'sluzbenik':
+            textVal = (p.sluzbenik_ime || 'U mom radu').trim();
+            break;
+          case 'zup_rok':
+            textVal = duration.statusLabel;
+            break;
+          case 'status_ishod':
+            textVal =
+              p.ishod ||
+              (p.status === 'arhiviran'
+                ? 'Arhiviran (A/A)'
+                : p.faza === 'Na potpisu'
+                ? 'Na potpisu'
+                : 'U radu');
+            break;
+          case 'napomena':
+            textVal = (p.napomena || '').replace(/\r?\n/g, ' ').trim();
+            break;
+        }
+        cellObj = { t: 's', v: textVal };
+        displayLen = textVal.length;
+      }
+
+      ws[cellRef] = cellObj;
+      if (displayLen > maxLens[colIdx]) {
+        maxLens[colIdx] = Math.min(displayLen, meta.maxWidth);
+      }
+    });
+  });
+
+  const lastRowIdx = Math.max(0, sorted.length);
+  const lastColIdx = Math.max(0, activeColumns.length - 1);
+  ws['!ref'] = XLSX.utils.encode_range({
+    s: { r: 0, c: 0 },
+    e: { r: lastRowIdx, c: lastColIdx },
+  });
+
+  ws['!cols'] = activeColumns.map((colId, idx) => {
+    const meta = REPORT_EXPORT_COLUMNS_MAP.get(colId)!;
+    const width = Math.min(meta.maxWidth, Math.max(meta.minWidth, maxLens[idx] + 4));
+    return { wch: width };
+  });
+
+  ws['!rows'] = [{ hpt: 24 }];
+  ws['!autofilter'] = {
+    ref: XLSX.utils.encode_range({
+      s: { r: 0, c: 0 },
+      e: { r: Math.max(1, sorted.length), c: lastColIdx },
+    }),
+  };
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Popis predmeta');
+
+  const now = new Date();
+  const metaRows: (string | number)[][] = [
+    ['Naslov', options.title],
+    ['Filteri i razdoblje', options.subtitle || 'Svi prikazani predmeti'],
+    ['Ukupno predmeta', sorted.length],
+    [
+      'Datum i vrijeme izvoza',
+      `${now.toLocaleDateString('hr-HR')} u ${now.toLocaleTimeString('hr-HR')}`,
+    ],
+  ];
+  const metaWs = XLSX.utils.aoa_to_sheet(metaRows);
+  metaWs['!cols'] = [{ wch: 24 }, { wch: 64 }];
+  XLSX.utils.book_append_sheet(wb, metaWs, 'Podaci o izvješću');
+
+  const fallbackName = `Popis_predmeta_${now.toISOString().split('T')[0]}.xlsx`;
+  const rawName = (options.filename || fallbackName).replace(/[/\\?%*:|"<>]/g, '_');
+  const finalFilename = rawName.toLowerCase().endsWith('.xlsx') ? rawName : `${rawName}.xlsx`;
+
+  XLSX.writeFile(wb, finalFilename);
 }

@@ -44,3 +44,26 @@ body {
     0 1px 3px 0 rgba(0, 0, 0, 0.3),
     0 4px 12px -2px rgba(0, 0, 0, 0.4);
 }
+
+@media print {
+  html,
+  body,
+  main {
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

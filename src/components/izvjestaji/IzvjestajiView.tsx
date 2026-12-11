@@ -27,8 +27,10 @@ import {
   Users,
   Stamp,
   UserCheck,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
+  formatIsoDateHr,
   getInitials,
   getPodrucjeLabel,
   getPodrucjeFullLabel,
@@ -41,12 +43,18 @@ import { PodrucjeSelectOptions } from '@/components/PodrucjeSelectOptions';
 import {
   type ReportFilters,
   type ReportPeriodPreset,
+  type PrintExportConfig,
+  DEFAULT_PRINT_EXPORT_CONFIG,
+  REPORT_EXPORT_COLUMNS_MAP,
   filterPredmeti,
   calculateReportMetrics,
-  exportReportToCsv,
+  exportPredmetiToExcel,
   getPredmetDurationInfo,
   getDateRangeForPreset,
 } from '@/lib/report-utils';
+import PrintExportModal, {
+  PrintablePredmetiDocument,
+} from '@/components/izvjestaji/PrintExportModal';
 import { generateAiReportNarrativeAction } from '@/app/actions/reportActions';
 import { getSluzbeniciAction } from '@/app/actions/predmetActions';
 import type { UpravniSpor } from '@/lib/upravni-sporovi';
@@ -83,6 +91,70 @@ export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }:
   const [aiNarrative, setAiNarrative] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [copiedAi, setCopiedAi] = useState(false);
+
+  // Prilagodba ispisa i Excel (.xlsx) izvoza
+  const PRINT_CONFIG_STORAGE_KEY = 'izvjestaji_print_export_config_v1';
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [printExportConfig, setPrintExportConfig] = useState<PrintExportConfig>(
+    DEFAULT_PRINT_EXPORT_CONFIG
+  );
+  const [hasHydratedPrintConfig, setHasHydratedPrintConfig] = useState(false);
+  const [customDocTitle, setCustomDocTitle] = useState<string | null>(null);
+  const [printMode, setPrintMode] = useState<'full' | 'custom-list'>('full');
+  const [printTimestamp, setPrintTimestamp] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const saved = localStorage.getItem(PRINT_CONFIG_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved) as Partial<PrintExportConfig>;
+          const validCols = Array.isArray(parsed.columns)
+            ? parsed.columns.filter((c) => REPORT_EXPORT_COLUMNS_MAP.has(c))
+            : [];
+          setPrintExportConfig({
+            ...DEFAULT_PRINT_EXPORT_CONFIG,
+            ...parsed,
+            columns: validCols.length > 0 ? validCols : DEFAULT_PRINT_EXPORT_CONFIG.columns,
+          });
+        }
+      } catch {
+        // Zanemari neispravan localStorage zapis
+      } finally {
+        setHasHydratedPrintConfig(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hasHydratedPrintConfig) return;
+    try {
+      localStorage.setItem(PRINT_CONFIG_STORAGE_KEY, JSON.stringify(printExportConfig));
+    } catch {
+      // Zanemari grešku pohrane
+    }
+  }, [printExportConfig, hasHydratedPrintConfig]);
+
+  useEffect(() => {
+    const updateStamp = () => {
+      const now = new Date();
+      setPrintTimestamp(
+        `${now.toLocaleDateString('hr-HR')} u ${now.toLocaleTimeString('hr-HR')}`
+      );
+    };
+    updateStamp();
+
+    const handleAfterPrint = () => {
+      setPrintMode('full');
+    };
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => window.removeEventListener('afterprint', handleAfterPrint);
+  }, []);
 
   // Eventualna prilagođena područja iz starijih zapisa izvan standardnog kataloga
   const extraPodrucja = useMemo(() => {
@@ -135,15 +207,92 @@ export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }:
     [period, customOd, customDo]
   );
 
-  // Rukovanje izvozom u Excel (CSV)
-  const handleExportCsv = () => {
-    const filename = `Izvjesce_upravni_postupak_${period}_${new Date().toISOString().split('T')[0]}.csv`;
-    exportReportToCsv(filteredPredmeti, filename);
+  const defaultDocTitle = useMemo(() => {
+    if (podrucje && podrucje !== 'Sva') {
+      return `Popis predmeta — ${getPodrucjeFullLabel(podrucje)}`;
+    }
+    return 'Popis drugostupanjskih upravnih predmeta';
+  }, [podrucje]);
+
+  const effectiveDocTitle = customDocTitle !== null ? customDocTitle : defaultDocTitle;
+
+  const activeFiltersSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (podrucje && podrucje !== 'Sva') {
+      parts.push(`Područje: ${getPodrucjeFullLabel(podrucje)}`);
+    }
+    parts.push(`Razdoblje: ${dateRangeLabel}`);
+    if (sluzbenik && sluzbenik !== 'Svi') {
+      parts.push(
+        `Obrađivač: ${
+          sluzbenik === '__nerasporedjeno__' ? 'U mom radu / Neraspoređeno' : sluzbenik
+        }`
+      );
+    }
+    if (status && status !== 'Svi') {
+      const statusText =
+        status === 'arhiviran'
+          ? 'Riješeni / Arhivirani (A/A)'
+          : status === 'na_potpisu'
+          ? 'Na potpisu'
+          : 'Aktivni u radu';
+      parts.push(`Status: ${statusText}`);
+    }
+    if (ishod && ishod !== 'Svi') {
+      parts.push(`Ishod: ${ishod}`);
+    }
+    if (searchQuery.trim()) {
+      parts.push(`Pretraga: "${searchQuery.trim()}"`);
+    }
+    return parts.join(' • ');
+  }, [podrucje, dateRangeLabel, sluzbenik, status, ishod, searchQuery]);
+
+  const activeColumnsPreviewLabel = useMemo(
+    () =>
+      printExportConfig.columns
+        .map((id) => REPORT_EXPORT_COLUMNS_MAP.get(id)?.header || id)
+        .join(', '),
+    [printExportConfig.columns]
+  );
+
+  // Rukovanje izvozom u izvorni Excel (.xlsx) s odabranim stupcima
+  const handleExportExcel = () => {
+    const areaSlug =
+      podrucje && podrucje !== 'Sva'
+        ? getPodrucjeFullLabel(podrucje)
+            .replace(/\s+/g, '_')
+            .replace(/[/\\?%*:|"<>()]/g, '')
+        : 'Sva_podrucja';
+    const dateStr = new Date().toISOString().split('T')[0];
+    const filename = `Popis_predmeta_${areaSlug}_${dateStr}.xlsx`;
+    exportPredmetiToExcel(filteredPredmeti, {
+      columns: printExportConfig.columns,
+      sortBy: printExportConfig.sortBy,
+      title: effectiveDocTitle,
+      subtitle: activeFiltersSummary,
+      filename,
+    });
   };
 
-  // Rukovanje ispisom / PDF
-  const handlePrint = () => {
-    window.print();
+  // Rukovanje prilagođenim ispisom / PDF samo odabranog popisa predmeta
+  const handleTriggerCustomPrint = () => {
+    const now = new Date();
+    setPrintTimestamp(`${now.toLocaleDateString('hr-HR')} u ${now.toLocaleTimeString('hr-HR')}`);
+    setPrintMode('custom-list');
+    setTimeout(() => {
+      window.print();
+    }, 100);
+  };
+
+  // Rukovanje ispisom cjelovitog izvješća (KPI + grafovi + sve tablice)
+  const handleTriggerFullReportPrint = () => {
+    setIsExportModalOpen(false);
+    const now = new Date();
+    setPrintTimestamp(`${now.toLocaleDateString('hr-HR')} u ${now.toLocaleTimeString('hr-HR')}`);
+    setPrintMode('full');
+    setTimeout(() => {
+      window.print();
+    }, 100);
   };
 
   // Generiranje AI narativnog sažetka
@@ -245,6 +394,28 @@ export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }:
         />
       ) : (
         <>
+          <style>{`
+            @media print {
+              @page {
+                size: A4 ${printMode === 'custom-list' ? printExportConfig.orientation : 'landscape'};
+                margin: ${printMode === 'custom-list' ? '14mm 12mm' : '12mm'};
+              }
+            }
+          `}</style>
+
+          {printMode === 'custom-list' && (
+            <div className="hidden print:block">
+              <PrintablePredmetiDocument
+                predmeti={filteredPredmeti}
+                config={printExportConfig}
+                title={effectiveDocTitle}
+                subtitle={activeFiltersSummary}
+                generatedAtLabel={printTimestamp}
+              />
+            </div>
+          )}
+
+          <div className={printMode === 'custom-list' ? 'space-y-8 print:hidden' : 'space-y-8'}>
           {/* ============================================================ */}
           {/* SLUŽBENI MEMORANDUM ZA ISPIS (Vidljivo samo na window.print)  */}
           {/* ============================================================ */}
@@ -305,23 +476,23 @@ export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }:
 
           <button
             type="button"
-            onClick={handleExportCsv}
+            onClick={handleExportExcel}
             disabled={filteredPredmeti.length === 0}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-2xs transition-colors disabled:opacity-50 cursor-pointer"
-            title="Preuzmi u formatu za Microsoft Excel s hrvatskim dijakritičkim znakovima"
+            title={`Preuzmi uredan Excel (.xlsx) sa stupcima: ${activeColumnsPreviewLabel}`}
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            Izvoz u Excel (CSV)
+            Izvoz u Excel (.xlsx)
           </button>
 
           <button
             type="button"
-            onClick={handlePrint}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-2xs transition-colors cursor-pointer"
-            title="Ispiši ili spremi kao službeni PDF dokument"
+            onClick={() => setIsExportModalOpen(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-xs transition-colors cursor-pointer"
+            title="Odaberi stupce, pregledaj i ispiši popis ili spremi kao PDF"
           >
-            <Printer className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-            Ispiši / PDF
+            <Printer className="w-4 h-4" />
+            Ispiši / Prilagodi popis
           </button>
         </div>
       </header>
@@ -1043,12 +1214,33 @@ export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }:
               Popis predmeta u izvještajnom razdoblju
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Prikazano {filteredPredmeti.length} od ukupno {initialPredmeti.length} predmeta
+              Prikazano {filteredPredmeti.length} od ukupno {initialPredmeti.length} predmeta •
+              Klikom na klasu otvara se spis predmeta
             </p>
           </div>
 
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            Klikom na klasu otvara se spis predmeta
+          <div className="print:hidden flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsExportModalOpen(true)}
+              disabled={filteredPredmeti.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors disabled:opacity-50 cursor-pointer"
+              title="Prilagodi stupce (npr. Naziv, Klasa, Datum zaprimanja) i ispiši popis"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              Prilagodi i ispiši popis
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={filteredPredmeti.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors disabled:opacity-50 cursor-pointer"
+              title={`Preuzmi Excel (.xlsx) sa stupcima: ${activeColumnsPreviewLabel}`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Excel (.xlsx)
+            </button>
           </div>
         </div>
 
@@ -1077,10 +1269,10 @@ export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }:
                       key={p.id}
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-slate-100">
+                      <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                         <Link
                           href={`/predmeti/${p.id}`}
-                          className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline"
+                          className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline whitespace-nowrap"
                         >
                           {p.klasa || 'Bez klase'}
                         </Link>
@@ -1122,17 +1314,15 @@ export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }:
                         </div>
                       </td>
 
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                         {p.datum_zaprimanja
-                          ? new Date(p.datum_zaprimanja).toLocaleDateString('hr-HR')
+                          ? formatIsoDateHr(p.datum_zaprimanja)
                           : '—'}
                       </td>
 
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                         {p.datum_rjesavanja || p.datum_slanja_na_potpis
-                          ? new Date(
-                              (p.datum_rjesavanja || p.datum_slanja_na_potpis)!
-                            ).toLocaleDateString('hr-HR')
+                          ? formatIsoDateHr(p.datum_rjesavanja || p.datum_slanja_na_potpis)
                           : '—'}
                       </td>
 
@@ -1224,6 +1414,24 @@ export default function IzvjestajiView({ initialPredmeti, initialSporovi = [] }:
           <p className="font-semibold">Viši upravni savjetnik</p>
         </div>
       </div>
+          </div>
+
+          <PrintExportModal
+            isOpen={isExportModalOpen}
+            onClose={() => setIsExportModalOpen(false)}
+            predmeti={filteredPredmeti}
+            config={printExportConfig}
+            onChangeConfig={setPrintExportConfig}
+            title={effectiveDocTitle}
+            isCustomTitle={customDocTitle !== null}
+            onChangeTitle={(next) => setCustomDocTitle(next)}
+            onResetTitle={() => setCustomDocTitle(null)}
+            subtitle={activeFiltersSummary}
+            generatedAtLabel={printTimestamp}
+            onTriggerCustomPrint={handleTriggerCustomPrint}
+            onTriggerExcelExport={handleExportExcel}
+            onTriggerFullReportPrint={handleTriggerFullReportPrint}
+          />
         </>
       )}
     </div>

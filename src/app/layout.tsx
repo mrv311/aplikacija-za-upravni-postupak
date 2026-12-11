@@ -39,12 +39,12 @@ export default function RootLayout({
       <head>
         <ThemeInitScript />
       </head>
-      <body className="min-h-full flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200 selection:bg-blue-600 selection:text-white">
+      <body className="min-h-full flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200 selection:bg-blue-600 selection:text-white print:block print:bg-white print:text-slate-900">
         <ThemeProvider>
           <Sidebar />
-          <main className="flex-1 overflow-auto min-w-0 flex flex-col">
+          <main className="flex-1 overflow-auto min-w-0 flex flex-col print:overflow-visible print:block">
             {/* Diskretna institucionalna akcentna linija na vrhu */}
-            <div className="h-[3px] w-full bg-gradient-to-r from-blue-700 via-indigo-600 to-amber-500/90 shrink-0" />
+            <div className="print:hidden h-[3px] w-full bg-gradient-to-r from-blue-700 via-indigo-600 to-amber-500/90 shrink-0" />
             <div className="flex-1 min-w-0">
               {children}
             </div>
