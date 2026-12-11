@@ -1,3 +1,42 @@
+import { decodeDocLabel } from '@/lib/predmet-meta';
+
+export const APPEAL_QUOTE_PLACEHOLDER = '[[CITAT_ZALBE]]';
+
+const NON_APPEAL_DOC_PATTERN =
+  /ko[šs]ulj|dopis|kompletn|odgovor|rje[šs]enj|rjesenj|dostavnic|punomo[ćc]|punomoc/i;
+
+/**
+ * Pronalazi zaseban dokument izjavljene žalbe u spisu predmeta (isključujući dopise, košuljice i cjelovite skenove spisa).
+ */
+export function findDedicatedZalbaDoc<
+  T extends { tip_dokumenta: string; raw_text?: string | null },
+>(docs: T[]): T | undefined {
+  const nonEmptyDocs = (docs || []).filter(
+    (d) => typeof d.raw_text === 'string' && d.raw_text.trim().length > 0
+  );
+
+  // 1. Prolaz: eksplicitno označena vrsta dokumenta "Žalba"
+  const byVrsta = nonEmptyDocs.find((d) => {
+    const meta = decodeDocLabel(d.tip_dokumenta);
+    const v = (meta.vrsta || '').trim().toLowerCase();
+    if (!v || NON_APPEAL_DOC_PATTERN.test(v)) return false;
+    return v === 'žalba' || v === 'zalba' || v.includes('žalb') || v.includes('zalb');
+  });
+  if (byVrsta) return byVrsta;
+
+  // 2. Prolaz: vrsta "Ostalo" ili prazna vrsta čiji izvorni naziv datoteke ukazuje na žalbu
+  return nonEmptyDocs.find((d) => {
+    const meta = decodeDocLabel(d.tip_dokumenta);
+    const v = (meta.vrsta || '').trim().toLowerCase();
+    if (v && v !== 'ostalo') return false;
+    const name = (meta.izvorniNaziv || d.tip_dokumenta || '').toLowerCase();
+    if (NON_APPEAL_DOC_PATTERN.test(name) || /\b(spis|nacrt)\b/i.test(name)) {
+      return false;
+    }
+    return name.includes('žalb') || name.includes('zalb');
+  });
+}
+
 export function normalizeExtractedLegalText(raw: string): string {
   if (!raw) return '';
 
@@ -130,4 +169,50 @@ export function cleanDraftActFormatting(draft: string): string {
   );
 
   return text;
+}
+
+const STANDALONE_PAGE_NUMBER_LINE =
+  /^\s*(?:[-–—]?\s*\d{1,3}\s*[-–—]?|\d{1,3}\s*\/\s*\d{1,3}|str(?:anica)?\.?\s*\d{1,3}(?:\s*(?:od|\/)\s*\d{1,3})?|page\s*\d{1,3}(?:\s*(?:of|\/)\s*\d{1,3})?)\s*$/i;
+
+/**
+ * Priprema čisti izvorni tekst žalbe za izravno programsko umetanje pod navodnike „...“.
+ */
+export function prepareVerbatimAppealQuote(rawText: string): string {
+  if (!rawText) return '';
+
+  const withoutPageNumbers = rawText
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .filter((line) => !STANDALONE_PAGE_NUMBER_LINE.test(line))
+    .join('\n');
+
+  let normalized = normalizeExtractedLegalText(withoutPageNumbers).trim();
+
+  if (
+    (normalized.startsWith('„') && normalized.endsWith('“')) ||
+    (normalized.startsWith('"') && normalized.endsWith('"'))
+  ) {
+    normalized = normalized.slice(1, -1).trim();
+  }
+
+  return normalized;
+}
+
+/**
+ * Zamjenjuje marker [[CITAT_ZALBE]] (uključujući eventualne okolne navodnike) punim citatom žalbe.
+ */
+export function replaceAppealPlaceholderInText(
+  text: string,
+  appealQuote: string
+): { text: string; replaced: boolean } {
+  if (!text || !appealQuote) {
+    return { text, replaced: false };
+  }
+  const pattern = /(?:[„"»][ \t]*)?\[\[CITAT_ZALBE\]\](?:[ \t]*[“"«])?/g;
+  let replaced = false;
+  const nextText = text.replace(pattern, () => {
+    replaced = true;
+    return `„${appealQuote}“`;
+  });
+  return { text: nextText, replaced };
 }

@@ -403,17 +403,18 @@ export function LegalMarkdown({ content }: { content: string }) {
       continue;
     }
 
-    // Obični odlomak (spaja uzastopne obične retke)
+    // Obični odlomak (spaja uzastopne obične retke; prvi redak uvijek se konzumira da se izbjegne beskonačna petlja na | ili #)
     const paraLines: string[] = [];
     while (
       i < lines.length &&
-      lines[i].trim() !== '' &&
-      !lines[i].trim().startsWith('#') &&
-      !lines[i].trim().startsWith('>') &&
-      !lines[i].trim().startsWith('|') &&
-      !/^[-*•]\s+/.test(lines[i].trim()) &&
-      !/^\d+[.)]\s+/.test(lines[i].trim()) &&
-      !/^---+$/.test(lines[i].trim())
+      (paraLines.length === 0 ||
+        (lines[i].trim() !== '' &&
+          !lines[i].trim().startsWith('#') &&
+          !lines[i].trim().startsWith('>') &&
+          !lines[i].trim().startsWith('|') &&
+          !/^[-*•]\s+/.test(lines[i].trim()) &&
+          !/^\d+[.)]\s+/.test(lines[i].trim()) &&
+          !/^---+$/.test(lines[i].trim())))
     ) {
       paraLines.push(lines[i].trim());
       i++;

@@ -28,6 +28,7 @@ import type {
 } from '@/lib/ai-types';
 
 export const runtime = 'nodejs';
+export const maxDuration = 180;
 
 const VALID_SCOPES = new Set<PraksaFilterScope>(['sve', 'nuv', 'vd', 'sudska', 'upravna']);
 const MAX_PROJECT_CONTEXT_CHARS = 135000;

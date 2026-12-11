@@ -2,7 +2,7 @@
 
 import { supabaseServer } from '@/lib/supabase-server';
 import { supabase as supabaseClient } from '@/lib/supabase';
-import { google } from '@/lib/google';
+import { google, GOOGLE_LEGAL_SAFETY_SETTINGS } from '@/lib/google';
 import { generateText } from 'ai';
 import {
   searchKnowledge,
@@ -37,7 +37,13 @@ import {
   previewAnonymizedForPraksa,
   confirmPublishToPraksa,
 } from '@/app/actions/documentActions';
-import { normalizeExtractedLegalText, cleanDraftActFormatting } from '@/lib/text-formatter';
+import {
+  findDedicatedZalbaDoc,
+  normalizeExtractedLegalText,
+  cleanDraftActFormatting,
+  prepareVerbatimAppealQuote,
+  replaceAppealPlaceholderInText,
+} from '@/lib/text-formatter';
 
 const db = supabaseServer || supabaseClient;
 
@@ -453,6 +459,7 @@ export async function generateLegalDraft(payload: GenerateDraftPayload): Promise
   success: boolean;
   draftText?: string;
   citedPracticeTitles?: string[];
+  warning?: string;
   error?: string;
 }> {
   const {
@@ -477,18 +484,27 @@ export async function generateLegalDraft(payload: GenerateDraftPayload): Promise
       return { success: false, error: error || 'Predmet nije pronađen.' };
     }
 
-    // Pronađi dokument žalbe u spisu
-    const zalbaDoc = docs.find((d) => {
-      const meta = decodeDocLabel(d.tip_dokumenta);
-      const v = (meta.vrsta || '').toLowerCase();
-      if (v.includes('košulj')) return false;
-      const n = (meta.izvorniNaziv || '').toLowerCase();
-      const raw = (d.tip_dokumenta || '').toLowerCase();
-      return v.includes('žalb') || n.includes('žalb') || raw.includes('žalb');
-    });
+    // Pronađi zasebni dokument žalbe u spisu (ili fallback bez dopisa/košuljica za RAG)
+    const dedicatedZalbaDoc = findDedicatedZalbaDoc(docs);
+    const zalbaDoc =
+      dedicatedZalbaDoc ||
+      docs.find((d) => {
+        const meta = decodeDocLabel(d.tip_dokumenta);
+        const v = (meta.vrsta || '').toLowerCase();
+        if (v.includes('košulj') || v.includes('dopis')) return false;
+        const n = (meta.izvorniNaziv || '').toLowerCase();
+        const raw = (d.tip_dokumenta || '').toLowerCase();
+        return v.includes('žalb') || n.includes('žalb') || raw.includes('žalb');
+      });
 
     const rawTekstZalbe = zalbaDoc?.raw_text?.trim() || '';
     const puniTekstZalbe = normalizeExtractedLegalText(rawTekstZalbe);
+    const preparedAppealQuote = dedicatedZalbaDoc?.raw_text
+      ? prepareVerbatimAppealQuote(dedicatedZalbaDoc.raw_text)
+      : '';
+    const useAppealPlaceholder = Boolean(
+      citirajCijeluZalbu && preparedAppealQuote.length >= 40
+    );
 
     // Ako korisnik nije ručno označio nijedan uzorak, automatski uzmi 2 najsličnija rješenja savjetnika iz baze!
     let practiceNamesToUse = [...selectedPracticeNames];
@@ -606,6 +622,7 @@ export async function generateLegalDraft(payload: GenerateDraftPayload): Promise
       citirajCijeluZalbu,
       nadlezniSudHint,
       podrucje: predmet.podrucje,
+      useAppealPlaceholder,
     });
 
     const systemPrompt = `Ti si viši upravni savjetnik / sektorski savjetnik u drugostupanjskom tijelu (Ministarstvo zaštite okoliša i zelene tranzicije) u Republici Hrvatskoj.
@@ -661,18 +678,52 @@ ${referenceBlueprints || 'Primijeni gornju autentičnu višegodišnju strukturu 
 
 Sastavi cjeloviti tekst novog drugostupanjskog rješenja u točnoj autentičnoj strukturi ovog savjetnika.`;
 
-    const { text } = await generateText({
+    const { text, finishReason, rawFinishReason } = await generateText({
       model: google(chosenModelName),
       system: systemPrompt,
       prompt: userPrompt,
+      providerOptions: {
+        google: {
+          safetySettings: GOOGLE_LEGAL_SAFETY_SETTINGS,
+        },
+      },
     });
 
-    const cleanDraft = cleanDraftActFormatting(
-      (text || '')
-        .replace(/^```[a-z]*\s*/i, '')
-        .replace(/```$/i, '')
-        .trim()
-    );
+    let rawDraft = (text || '')
+      .replace(/^```[a-z]*\s*/i, '')
+      .replace(/```$/i, '')
+      .trim();
+
+    if (useAppealPlaceholder && rawDraft) {
+      rawDraft = replaceAppealPlaceholderInText(rawDraft, preparedAppealQuote).text;
+    }
+
+    const cleanDraft = cleanDraftActFormatting(rawDraft);
+
+    let finishWarning: string | undefined;
+    if (finishReason !== 'stop') {
+      console.warn('[generateLegalDraft] Non-stop finishReason:', {
+        predmetId,
+        chosenModelName,
+        finishReason,
+        rawFinishReason,
+      });
+      if (!cleanDraft) {
+        return {
+          success: false,
+          error:
+            rawFinishReason === 'RECITATION' || finishReason === 'content-filter'
+              ? 'Model je zaustavio generiranje zbog sigurnosnog filtra/recitacije (često kod doslovnog prepisivanja zakonskih članaka ili sudskih presuda). Pokušajte ponovno ili isključite doslovno citiranje.'
+              : `Generiranje nacrta je prekinuto (${rawFinishReason || finishReason}).`,
+        };
+      }
+      finishWarning =
+        rawFinishReason === 'RECITATION' || finishReason === 'content-filter'
+          ? 'Generiranje je prijevremeno zaustavio Googleov filtar recitacije/sadržaja (često zbog doslovnog citiranja zakonskih odredbi ili sudskih presuda u žalbi). Provjerite kraj teksta i po potrebi ga dopunite.'
+          : finishReason === 'length' || rawFinishReason === 'MAX_TOKENS'
+          ? 'Generiranje je dosegnulo ograničenje duljine odgovora. Provjerite je li završetak rješenja potpun.'
+          : `Generiranje nije završilo standardno (${rawFinishReason || finishReason}). Provjerite kraj teksta.`;
+    }
 
     const citedTitles = [
       ...stitchedPractices.map((p) => p.title),
@@ -683,6 +734,7 @@ Sastavi cjeloviti tekst novog drugostupanjskog rješenja u točnoj autentičnoj 
       success: true,
       draftText: cleanDraft,
       citedPracticeTitles: citedTitles,
+      warning: finishWarning,
     };
   } catch (err: any) {
     console.error('generateLegalDraft Error:', err);

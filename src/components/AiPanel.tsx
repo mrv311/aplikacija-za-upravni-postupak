@@ -167,6 +167,7 @@ export function AiPanel({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const lastSavedJsonRef = useRef<string>('');
+  const [streamDisconnectMsgId, setStreamDisconnectMsgId] = useState<string | null>(null);
 
   const {
     messages,
@@ -176,7 +177,15 @@ export function AiPanel({
     status,
     error: chatError,
     clearError,
-  } = useChat<LegalUIMessage>();
+  } = useChat<LegalUIMessage>({
+    onFinish: ({ message, isDisconnect, isAbort }) => {
+      if (isDisconnect && !isAbort) {
+        setStreamDisconnectMsgId(message.id);
+      } else {
+        setStreamDisconnectMsgId(null);
+      }
+    },
+  });
 
   const isLoading = status === 'submitted' || status === 'streaming';
 
@@ -379,6 +388,7 @@ export function AiPanel({
     if (overrideModel && overrideModel !== modelPreference) {
       setModelPreference(overrideModel);
     }
+    setStreamDisconnectMsgId(null);
     clearError?.();
     sendMessage(
       { text: promptText },
@@ -1508,6 +1518,53 @@ export function AiPanel({
                       <span className="ml-1">Analiziram spis, propise i praksu...</span>
                     </div>
                   )}
+
+                  {(() => {
+                    const finishReason = m.metadata?.finishReason;
+                    const rawFinishReason = m.metadata?.rawFinishReason;
+                    const wasDisconnected = streamDisconnectMsgId === m.id;
+                    const isIncomplete =
+                      !isLoading &&
+                      ((Boolean(finishReason) && finishReason !== 'stop') || wasDisconnected);
+
+                    if (!isIncomplete) return null;
+
+                    let reasonMessage = `Odgovor je neočekivano prekinut (${rawFinishReason || finishReason || 'prekid'}).`;
+                    if (rawFinishReason === 'RECITATION' || finishReason === 'content-filter') {
+                      reasonMessage =
+                        'Googleov sigurnosni filtar za sadržaj/recitaciju (RECITATION) zaustavio je daljnje ispisivanje teksta. To se najčešće događa kad AI doslovno prepisuje dugačke citate zakonskih članaka ili objavljenih sudskih presuda unutar žalbe.';
+                    } else if (finishReason === 'length' || rawFinishReason === 'MAX_TOKENS') {
+                      reasonMessage =
+                        'Generiranje je prekinuto jer je dosegnuto ograničenje izlaznih tokena modela.';
+                    } else if (wasDisconnected) {
+                      reasonMessage =
+                        'Mrežna ili poslužiteljska veza za streaming prekinuta je prije dovršetka odgovora.';
+                    }
+
+                    return (
+                      <div className="mt-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="flex items-start gap-2">
+                          <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                          <div>
+                            <p className="font-bold">Generiranje je prijevremeno prekinuto</p>
+                            <p className="mt-0.5 text-amber-800 dark:text-amber-300">{reasonMessage}</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            triggerPrompt(
+                              'Nastavi pisanje nacrta rješenja točno od mjesta gdje je prethodni odgovor prekinut, bez ponavljanja već napisanog teksta. Nemoj doslovno prepisivati duge citate zakonskih članaka ni sudskih presuda; odmah nastavi s preostalim dijelom obrazloženja, odgovorom na sve žalbene navode, završnim odlomkom, uputom o pravnom lijeku, potpisom i dostavnom naredbom.'
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                        >
+                          <Wand2 className="w-3.5 h-3.5" />
+                          <span>Nastavi od mjesta prekida</span>
+                        </button>
+                      </div>
+                    );
+                  })()}
 
                   {sourcesPart?.data && <SourcesInspector sources={sourcesPart.data} />}
                 </div>

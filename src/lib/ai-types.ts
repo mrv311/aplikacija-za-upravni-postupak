@@ -161,7 +161,13 @@ export const DRAFT_ISHOD_OPTIONS: Array<{
   },
 ];
 
-export type LegalUIMessage = UIMessage<unknown, { sources: RagSourcesPayload }>;
+export interface LegalMessageMetadata {
+  finishReason?: string;
+  rawFinishReason?: string;
+  appealQuoteInjected?: boolean;
+}
+
+export type LegalUIMessage = UIMessage<LegalMessageMetadata, { sources: RagSourcesPayload }>;
 
 export function parsePraksaMetadata(
   nazivDatoteke: string,

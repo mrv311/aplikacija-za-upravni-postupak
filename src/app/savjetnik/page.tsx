@@ -340,6 +340,28 @@ export default function SavjetnikPage() {
                       </div>
                     )}
 
+                    {(() => {
+                      const finishReason = m.metadata?.finishReason;
+                      const rawFinishReason = m.metadata?.rawFinishReason;
+                      if (isLoading || !finishReason || finishReason === 'stop') return null;
+
+                      let reasonText = `Odgovor je neočekivano prekinut (${rawFinishReason || finishReason}).`;
+                      if (rawFinishReason === 'RECITATION' || finishReason === 'content-filter') {
+                        reasonText =
+                          'Googleov filtar za sadržaj/recitaciju (RECITATION) prijevremeno je zaustavio odgovor (često zbog doslovnog prepisivanja zakonskih članaka ili sudskih presuda).';
+                      } else if (finishReason === 'length' || rawFinishReason === 'MAX_TOKENS') {
+                        reasonText =
+                          'Odgovor je dosegnuo ograničenje duljine modela (MAX_TOKENS).';
+                      }
+
+                      return (
+                        <div className="mt-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
+                          <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                          <span>{reasonText}</span>
+                        </div>
+                      );
+                    })()}
+
                     {sourcesPart?.data && <SourcesInspector sources={sourcesPart.data} />}
                   </div>
                 </div>

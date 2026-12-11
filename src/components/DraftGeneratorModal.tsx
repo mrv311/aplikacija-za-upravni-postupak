@@ -152,6 +152,7 @@ export function DraftGeneratorModal({
   const [copied, setCopied] = useState(false);
   const [downloadingDocx, setDownloadingDocx] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState('');
+  const [draftWarning, setDraftWarning] = useState<string | null>(null);
   const [customRefineInput, setCustomRefineInput] = useState('');
   const [showCustomRefine, setShowCustomRefine] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -421,6 +422,7 @@ export function DraftGeneratorModal({
   const handleGenerate = async () => {
     setGenerating(true);
     setErrorMsg(null);
+    setDraftWarning(null);
 
     const res = await generateLegalDraft({
       predmetId,
@@ -439,6 +441,7 @@ export function DraftGeneratorModal({
       setErrorMsg(res.error || 'Nije uspjelo generiranje nacrta.');
     } else {
       setDraftText(res.draftText);
+      setDraftWarning(res.warning || null);
       setStep('result');
     }
   };
@@ -1274,6 +1277,22 @@ export function DraftGeneratorModal({
             /* KORAK 2: PREGLEDNIK I UREĐIVAČ GENERIRANOG TEKSTA              */
             /* ============================================================== */
             <div className="space-y-4">
+              {draftWarning && (
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 rounded-xl text-xs flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <span>{draftWarning}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDraftWarning(null)}
+                    className="text-xs underline font-semibold shrink-0 cursor-pointer"
+                  >
+                    Zatvori
+                  </button>
+                </div>
+              )}
+
               {saveSuccessMsg && (
                 <div className="p-3 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 rounded-xl text-xs flex items-center gap-2 font-medium">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />

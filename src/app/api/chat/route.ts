@@ -1,5 +1,5 @@
 import { supabaseServer as supabase } from '@/lib/supabase-server';
-import { google } from '@/lib/google';
+import { google, GOOGLE_LEGAL_SAFETY_SETTINGS } from '@/lib/google';
 import {
   streamText,
   convertToModelMessages,
@@ -7,6 +7,12 @@ import {
   createUIMessageStreamResponse,
   toUIMessageStream,
 } from 'ai';
+import {
+  APPEAL_QUOTE_PLACEHOLDER,
+  findDedicatedZalbaDoc,
+  prepareVerbatimAppealQuote,
+} from '@/lib/text-formatter';
+import { createPlaceholderReplacingStream } from '@/lib/stream-utils';
 import {
   searchKnowledge,
   buildRetrievalQuery,
@@ -34,6 +40,8 @@ import {
   detectCompetentAdministrativeCourt,
 } from '@/lib/advisor-blueprint';
 import { extractAppealGroundsChecklist } from '@/lib/appeal-checklist';
+
+export const maxDuration = 180;
 
 const VALID_SCOPES = new Set<PraksaFilterScope>(['sve', 'nuv', 'vd', 'sudska', 'upravna']);
 
@@ -128,6 +136,21 @@ ${formatPraksa(praksa)}
             model: google(aiModelName),
             messages: modelMessages,
             system: systemPrompt,
+            providerOptions: {
+              google: {
+                safetySettings: GOOGLE_LEGAL_SAFETY_SETTINGS,
+              },
+            },
+            onFinish: ({ finishReason, rawFinishReason, usage }) => {
+              if (finishReason !== 'stop') {
+                console.warn('[API Chat] Non-stop finishReason (global):', {
+                  aiModelName,
+                  finishReason,
+                  rawFinishReason,
+                  usage,
+                });
+              }
+            },
           });
 
           writer.merge(
@@ -135,6 +158,15 @@ ${formatPraksa(praksa)}
               stream: result.stream,
               sendStart: false,
               sendReasoning: true,
+              messageMetadata: ({ part }) => {
+                if (part.type === 'finish') {
+                  return {
+                    finishReason: part.finishReason,
+                    rawFinishReason: part.rawFinishReason,
+                  };
+                }
+                return undefined;
+              },
               onError: (error) => (error instanceof Error ? error.message : String(error)),
             })
           );
@@ -178,13 +210,17 @@ ${formatPraksa(praksa)}
         d.raw_text.trim().length > 0
     );
 
-    const zalbaDoc = validDocs.find((d: any) => {
-      const docMeta = decodeDocLabel(d.tip_dokumenta);
-      const v = (docMeta.vrsta || '').toLowerCase();
-      const n = (docMeta.izvorniNaziv || '').toLowerCase();
-      const raw = (d.tip_dokumenta || '').toLowerCase();
-      return v.includes('žalb') || n.includes('žalb') || raw.includes('žalb');
-    });
+    const dedicatedZalbaDoc = findDedicatedZalbaDoc(validDocs);
+    const zalbaDoc =
+      dedicatedZalbaDoc ||
+      validDocs.find((d: any) => {
+        const docMeta = decodeDocLabel(d.tip_dokumenta);
+        const v = (docMeta.vrsta || '').toLowerCase();
+        if (v.includes('košulj') || v.includes('dopis')) return false;
+        const n = (docMeta.izvorniNaziv || '').toLowerCase();
+        const raw = (d.tip_dokumenta || '').toLowerCase();
+        return v.includes('žalb') || n.includes('žalb') || raw.includes('žalb');
+      });
 
     let documentsContext = '';
     if (validDocs.length > 0) {
@@ -309,10 +345,19 @@ ${formatPraksa(praksa)}
       `${predmet?.stranka || ''}\n${documentsContext.slice(0, 2500)}`
     );
     const citirajCijeluZalbu = draftConfig?.citirajCijeluZalbu ?? true;
+    const preparedAppealQuote = dedicatedZalbaDoc?.raw_text
+      ? prepareVerbatimAppealQuote(dedicatedZalbaDoc.raw_text)
+      : '';
+    const useAppealPlaceholder = Boolean(
+      isDraftOrObrazlozenjeRequest &&
+        citirajCijeluZalbu &&
+        preparedAppealQuote.length >= 40
+    );
     const authenticStructurePrompt = buildAuthenticAdvisorStructurePrompt({
       citirajCijeluZalbu,
       nadlezniSudHint,
       podrucje: casePodrucje,
+      useAppealPlaceholder,
     });
 
     const ishodOption = draftConfig?.ishod
@@ -324,8 +369,10 @@ ${formatPraksa(praksa)}
 - Traženi ishod rješavanja: ${ishodOption ? `${ishodOption.title} (${ishodOption.zupClanak})` : 'Prema pravnoj ocjeni spisa'}
 - Pravna uputa za ishod: ${ishodOption?.uputaZaAi || ''}
 - Citiranje žalbe u obrazloženju: ${
-          citirajCijeluZalbu
-            ? 'DOSLOVNO citiraj cjelokupni izvorni tekst žalbe od riječi do riječi u navodnim znakovima („...“)'
+          citirajCijeluZalbu && useAppealPlaceholder
+            ? `Sustav automatski umeće doslovni tekst cjelokupne žalbe u navodnim znakovima („...“). Na mjestu citata žalbe napiši ISKLJUČIVO oznaku ${APPEAL_QUOTE_PLACEHOLDER} (čak i ako korisnička poruka traži doslovno citiranje) — NEMOJ ručno prepisivati tekst žalbe.`
+            : citirajCijeluZalbu
+            ? 'DOSLOVNO citiraj cjelokupni izvorni tekst žalbe od riječi do riječi u navodnim znakovima („...“), poštujući pravilo o izbjegavanju doslovnog prepisivanja dugačkih zakonskih i sudskih citata unutar žalbe'
             : 'Sažeto i vjerno prenesi sve žalbene navode'
         }${
           draftConfig.uputeSavjetnika?.trim()
@@ -375,7 +422,11 @@ PRAVILA RADA I UPRAVNOG STILA:
 4. KADA KORISNIK TRAŽI ANALIZU ILI USPOREDBU S PRAKSOM: Piši pregledno koristeći Markdown podnaslove (\`###\`) i grafičke točke te za svaki žalbeni navod poveži odredbu iz <zakoni> i konkretno rješenje/presudu iz <praksa>.
 5. KADA KORISNIK TRAŽI NACRT RJEŠENJA (ILI KORISTI KONFIGURATOR NACRTA RJEŠENJA):
    - OBVEZA 100%-TNE OBRADE SVIH ŽALBENIH NAVODA: Ako je priložena <obvezna_lista_zalbenih_navoda>, u obrazloženju MORAŠ sustavno i argumentirano odgovoriti na SVAKU pojedinu numeriranu stavku s te liste (1., 2., 3., ... do zadnje — uključujući i podredne te procesne prigovore poput povrede čl. 51. ZUP-a, prijedloga za očevid, zastare, kamata, dostave ili troškova) uz pozivanje na <zakoni> i <praksa>, tako da u završnoj pravnoj reviziji ne ostane NIJEDAN propušten žalbeni navod!
-   - Zatim STROGO I BEZ IZNIMKE napiši cjelovito rješenje u višegodišnjoj autentičnoj strukturi ovog savjetnika navedenoj ispod i prema uzoru iz <ogledno_rjesenje> — kao ČISTI TEKST bez Markdown zvjezdica (**) i bez naslova s ljestvama (###), s doslovnim citatom žalbe u navodnim znakovima! Ne spominji interne XML oznake (\`<spis>\`, \`<zakoni>\`, \`<praksa>\`, \`<ogledno_rjesenje>\`, \`<obvezna_lista_zalbenih_navoda>\`).
+   - Zatim STROGO I BEZ IZNIMKE napiši cjelovito rješenje u višegodišnjoj autentičnoj strukturi ovog savjetnika navedenoj ispod i prema uzoru iz <ogledno_rjesenje> — kao ČISTI TEKST bez Markdown zvjezdica (**) i bez naslova s ljestvama (###)${
+     useAppealPlaceholder
+       ? `, uz korištenje oznake ${APPEAL_QUOTE_PLACEHOLDER} za citat žalbe kako bi sustav automatski umetnuo puni doslovni citat u navodnim znakovima (nemoj ručno prepisivati žalbu čak ni ako to piše u korisničkoj poruci)`
+       : ', s doslovnim citatom žalbe u navodnim znakovima'
+   }! Ne spominji interne XML oznake (\`<spis>\`, \`<zakoni>\`, \`<praksa>\`, \`<ogledno_rjesenje>\`, \`<obvezna_lista_zalbenih_navoda>\`).
 6. KADA KORISNIK TRAŽI DOSLOVNI CITAT ŽALBE (UNUTAR NACRTA ILI ZASEBNO):
    - Prepiši cjelovitu žalbu točno od prve do zadnje rečenice u STROGOM redoslijedu poglavlja i odlomaka kako ju je žalitelj napisao (I., II., III. / Ad 1.), Ad 2.) / 1., 2.), bez ikakvog premještanja poglavlja, spajanja nesusjednih odlomaka ili izmjena formulacija. Izostavi samo uredsko zaglavlje/memorandum na vrhu, pisarničke pečate/bar-kodove i brojeve stranica kako bi korisnik taj blok mogao izravno zalijepiti (copy-paste) u drugostupanjsko rješenje.
 
@@ -403,13 +454,47 @@ ${authenticStructurePrompt}`;
           model: google(aiModelName),
           messages: modelMessages,
           system: systemPrompt,
+          providerOptions: {
+            google: {
+              safetySettings: GOOGLE_LEGAL_SAFETY_SETTINGS,
+            },
+          },
+          onFinish: ({ finishReason, rawFinishReason, usage }) => {
+            if (finishReason !== 'stop') {
+              console.warn('[API Chat] Non-stop finishReason:', {
+                predmetId,
+                aiModelName,
+                finishReason,
+                rawFinishReason,
+                usage,
+              });
+            }
+          },
         });
+
+        const outputStream = useAppealPlaceholder
+          ? createPlaceholderReplacingStream(
+              result.stream,
+              APPEAL_QUOTE_PLACEHOLDER,
+              preparedAppealQuote
+            )
+          : result.stream;
 
         writer.merge(
           toUIMessageStream({
-            stream: result.stream,
+            stream: outputStream,
             sendStart: false,
             sendReasoning: true,
+            messageMetadata: ({ part }) => {
+              if (part.type === 'finish') {
+                return {
+                  finishReason: part.finishReason,
+                  rawFinishReason: part.rawFinishReason,
+                  appealQuoteInjected: useAppealPlaceholder || undefined,
+                };
+              }
+              return undefined;
+            },
             onError: (error) => (error instanceof Error ? error.message : String(error)),
           })
         );
